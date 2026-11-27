@@ -17,5 +17,5 @@ export function formatBytes(bytes: number): string {
 
 /** "3 / 70" style detection tally. */
 export function formatDetectionCount(detections: number, totalEngines: number): string {
-  return `${String(detections)} / ${String(totalEngines)}`;
+  return `${String(detections)} of ${String(totalEngines)}`;
 }

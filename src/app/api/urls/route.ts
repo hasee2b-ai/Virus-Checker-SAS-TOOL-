@@ -45,6 +45,6 @@ export async function POST(request: Request): Promise<Response> {
     }
     return noStoreJson({ kind: 'result', result: outcome.result });
   } catch (error: unknown) {
-    return toErrorResponse(error);
+    return toErrorResponse(error, 'POST /api/urls');
   }
 }

@@ -1,16 +1,37 @@
-import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
+import type { Metadata, Viewport } from 'next';
+import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
+import { site } from '@/content/site';
 import './globals.css';
 
-/** Placeholder root layout; the real page structure arrives in Phase 3. */
+const sans = IBM_Plex_Sans({
+  subsets: ['latin'],
+  weight: ['400', '600'],
+  display: 'swap',
+  variable: '--font-plex-sans',
+});
+
+const mono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400'],
+  display: 'swap',
+  variable: '--font-plex-mono',
+});
+
 export const metadata: Metadata = {
-  title: 'Clearscan',
-  description: 'Check a file or URL for malware.',
+  title: site.name,
+  description: site.tagline,
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>): ReactNode {
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
   return (
-    <html lang="en">
+    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

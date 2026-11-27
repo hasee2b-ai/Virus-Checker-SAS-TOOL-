@@ -202,7 +202,7 @@ export class ScanService {
       );
     }
     if (details.kind === 'url') {
-      const normalized = normalizeScanUrl(details.url);
+      const normalized = details.url ? normalizeScanUrl(details.url) : null;
       if (normalized) {
         await this.cache.set(cacheKeys.urlResult(normalized), result, CACHE_TTL_SECONDS.urlReport);
       }

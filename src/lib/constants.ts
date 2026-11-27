@@ -33,6 +33,10 @@ export const RATE_LIMITS = {
   poll: { windowMs: 60_000, maxRequests: 20 },
 } as const;
 
+/** Overall client-side deadline for one URL scan before showing a timeout error. */
+export const MAX_SCAN_WAIT_SECONDS = 180;
+export const DEFAULT_RETRY_AFTER_SECONDS = 15;
+
 export const POLLING = {
   minIntervalSeconds: MIN_POLL_INTERVAL_SECONDS,
   maxAttempts: 15,
@@ -41,8 +45,8 @@ export const POLLING = {
 } as const;
 
 export const API_ROUTES = {
-  scanFile: '/api/scan/file',
-  scanUrl: '/api/scan/url',
+  scanFile: '/api/files',
+  scanUrl: '/api/urls',
   analysis: '/api/analysis',
   uploadUrl: '/api/upload-url',
 } as const;
@@ -56,6 +60,19 @@ export const VT_URL_REPORT_BASE_URL = 'https://www.virustotal.com/gui/url';
 export const VERDICT = {
   maliciousThreshold: 3,
 } as const;
+
+export const API_ERROR_CODES = [
+  'invalid_input',
+  'invalid_url',
+  'file_too_large',
+  'rate_limited',
+  'provider_quota_exceeded',
+  'provider_unavailable',
+  'not_found',
+  'internal_error',
+  'provider_error',
+  'service_unavailable',
+] as const;
 
 export const ENGINE_CATEGORIES = [
   'malicious',

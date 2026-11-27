@@ -20,6 +20,6 @@ describe('formatBytes', () => {
 
 describe('formatDetectionCount', () => {
   it('renders a tally', () => {
-    expect(formatDetectionCount(3, 70)).toBe('3 / 70');
+    expect(formatDetectionCount(3, 70)).toBe('3 of 70');
   });
 });

@@ -38,7 +38,8 @@ export interface FileDetails {
 
 export interface UrlDetails {
   readonly kind: 'url';
-  readonly url: string;
+  /** Null on a cold instance: VT analysis objects do not carry the submitted URL. */
+  readonly url: string | null;
   readonly finalUrl: string | null;
 }
 
@@ -51,7 +52,8 @@ export interface ScanResult {
   readonly totalEngines: number;
   readonly engines: readonly EngineResult[];
   readonly details: ScanDetails;
-  readonly permalink: string;
+  /** Null when no trustworthy report identifier is available. */
+  readonly permalink: string | null;
 }
 
 export interface AnalysisState {

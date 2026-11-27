@@ -1,6 +1,7 @@
 import { getClientIp } from '@/lib/client-ip';
 import type { IpLimiters } from '@/server/container';
 import {
+  AuthenticationError,
   InvalidInputError,
   MalformedResponseError,
   NotFoundError,
@@ -9,6 +10,7 @@ import {
   ServerNotConfiguredError,
   UpstreamError,
 } from '@/server/errors';
+import { logApiFailure } from '@/server/logging';
 
 type Limiter = IpLimiters['submit'];
 
@@ -32,8 +34,10 @@ export function badRequest(message = 'The request is invalid.'): Response {
 }
 
 /** Maps typed domain errors to safe HTTP responses; no upstream text is forwarded. */
-export function toErrorResponse(error: unknown): Response {
-  if (error instanceof ServerNotConfiguredError) {
+export function toErrorResponse(error: unknown, route: string): Response {
+  logApiFailure({ route, error });
+
+  if (error instanceof ServerNotConfiguredError || error instanceof AuthenticationError) {
     return noStoreJson(
       { error: { code: 'service_unavailable', message: 'Scanning is temporarily unavailable.' } },
       503,

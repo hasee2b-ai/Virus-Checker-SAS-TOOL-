@@ -31,6 +31,6 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
     }
     return noStoreJson({ kind: 'found', result: outcome.result });
   } catch (error: unknown) {
-    return toErrorResponse(error);
+    return toErrorResponse(error, 'GET /api/files/[sha256]');
   }
 }

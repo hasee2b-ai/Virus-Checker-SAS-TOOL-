@@ -1,4 +1,5 @@
 /** Request/response contracts shared by our own API routes and the browser. */
+import type { AnalysisStatus, ScanResult } from './domain';
 
 export type ApiErrorCode =
   | 'invalid_input'
@@ -8,7 +9,9 @@ export type ApiErrorCode =
   | 'provider_quota_exceeded'
   | 'provider_unavailable'
   | 'not_found'
-  | 'internal_error';
+  | 'internal_error'
+  | 'provider_error'
+  | 'service_unavailable';
 
 export interface ApiErrorBody {
   readonly error: {
@@ -28,4 +31,32 @@ export interface UrlScanRequest {
 
 export interface UploadTicketRequest {
   readonly size: number;
+}
+
+/** Responses from our own API routes (never raw VirusTotal JSON). */
+export interface FileLookupResponse {
+  readonly kind: 'found';
+  readonly result: ScanResult;
+}
+
+export interface UrlResultResponse {
+  readonly kind: 'result';
+  readonly result: ScanResult;
+}
+
+export interface UrlQueuedResponse {
+  readonly kind: 'queued';
+  readonly analysisId: string;
+  readonly pollAfterSeconds: number;
+}
+
+export interface AnalysisPendingResponse {
+  readonly kind: 'pending';
+  readonly status: AnalysisStatus;
+  readonly pollAfterSeconds: number;
+}
+
+export interface AnalysisCompletedResponse {
+  readonly kind: 'completed';
+  readonly result: ScanResult;
 }

@@ -80,6 +80,23 @@ export const analysisCompleted: unknown = {
   },
 };
 
+/** Completed analysis with no URL context in the object (cold-instance case). */
+export const analysisCompletedNoContext: unknown = {
+  data: {
+    id: 'analysis-123',
+    type: 'analysis',
+    attributes: {
+      status: 'completed',
+      date: 1_700_000_000,
+      stats: { harmless: 60, malicious: 4, suspicious: 0, undetected: 6, timeout: 0 },
+      results: {
+        ALYac: { category: 'malicious', engine_name: 'ALYac', result: 'Trojan.Generic' },
+        Avast: { category: 'harmless', engine_name: 'Avast', result: 'clean' },
+      },
+    },
+  },
+};
+
 export const uploadUrlResponse: unknown = {
   data: 'https://www.virustotal.com/_ah/upload/one-time-token/',
 };

@@ -18,6 +18,9 @@ const eslintConfig = defineConfig([
     'eslint.config.mjs',
     'postcss.config.mjs',
     'vitest.config.mts',
+    'tests/e2e/capture.mjs',
+    'tests/e2e/first-load.mjs',
+    'tests/e2e/visual-states.mjs',
   ]),
   {
     languageOptions: {
@@ -50,7 +53,9 @@ const eslintConfig = defineConfig([
       'src/server/rate-limit/in-memory-rate-limiter.ts',
       'tests/helpers/fetch.ts',
       'tests/unit/cache-read.test.ts',
+      'tests/unit/cold-cache.test.ts',
       'tests/unit/virus-total-client.test.ts',
+      'tests/unit/use-scan.test.tsx',
     ],
     rules: {
       '@typescript-eslint/require-await': 'off',

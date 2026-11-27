@@ -9,18 +9,34 @@ export type ScanErrorCode =
   | 'invalid_input'
   | 'upstream_error'
   | 'malformed_response'
-  | 'server_unconfigured';
+  | 'server_unconfigured'
+  | 'authentication_failed';
+
+export interface ProviderErrorOptions {
+  readonly retryAfterSeconds?: number;
+  readonly upstreamStatus?: number;
+  /** Field name(s) only, never values. */
+  readonly fieldPath?: string;
+}
 
 export class ScanProviderError extends Error {
   readonly code: ScanErrorCode;
   readonly retryAfterSeconds?: number;
+  readonly upstreamStatus?: number;
+  readonly fieldPath?: string;
 
-  constructor(code: ScanErrorCode, message: string, retryAfterSeconds?: number) {
+  constructor(code: ScanErrorCode, message: string, options: ProviderErrorOptions = {}) {
     super(message);
     this.name = 'ScanProviderError';
     this.code = code;
-    if (retryAfterSeconds !== undefined) {
-      this.retryAfterSeconds = retryAfterSeconds;
+    if (options.retryAfterSeconds !== undefined) {
+      this.retryAfterSeconds = options.retryAfterSeconds;
+    }
+    if (options.upstreamStatus !== undefined) {
+      this.upstreamStatus = options.upstreamStatus;
+    }
+    if (options.fieldPath !== undefined) {
+      this.fieldPath = options.fieldPath;
     }
   }
 }
@@ -28,43 +44,57 @@ export class ScanProviderError extends Error {
 /** A missing file report is a normal lookup outcome, not a failure. */
 export class NotFoundError extends ScanProviderError {
   constructor() {
-    super('not_found', 'No existing report was found for this file.');
+    super('not_found', 'No existing report was found for this file.', { upstreamStatus: 404 });
     this.name = 'NotFoundError';
   }
 }
 
 export class RateLimitedError extends ScanProviderError {
-  constructor(retryAfterSeconds?: number) {
-    super('rate_limited', 'Too many requests. Please try again shortly.', retryAfterSeconds);
+  constructor(retryAfterSeconds?: number, upstreamStatus?: number) {
+    super('rate_limited', 'Too many requests. Please try again shortly.', {
+      retryAfterSeconds,
+      upstreamStatus,
+    });
     this.name = 'RateLimitedError';
   }
 }
 
 export class QuotaExceededError extends ScanProviderError {
   constructor() {
-    super('quota_exceeded', 'The shared scan quota is exhausted. Please try again later.');
+    super('quota_exceeded', 'The shared scan quota is exhausted. Please try again later.', {
+      upstreamStatus: 429,
+    });
     this.name = 'QuotaExceededError';
   }
 }
 
 export class InvalidInputError extends ScanProviderError {
-  constructor() {
-    super('invalid_input', 'The scan provider rejected this request.');
+  constructor(upstreamStatus?: number) {
+    super('invalid_input', 'The scan provider rejected this request.', { upstreamStatus });
     this.name = 'InvalidInputError';
   }
 }
 
 export class UpstreamError extends ScanProviderError {
-  constructor() {
-    super('upstream_error', 'The scan provider is temporarily unavailable.');
+  constructor(upstreamStatus?: number) {
+    super('upstream_error', 'The scan provider is temporarily unavailable.', { upstreamStatus });
     this.name = 'UpstreamError';
   }
 }
 
 export class MalformedResponseError extends ScanProviderError {
-  constructor() {
-    super('malformed_response', 'The scan provider returned an unexpected response.');
+  constructor(fieldPath?: string) {
+    super('malformed_response', 'The scan provider returned an unexpected response.', {
+      fieldPath,
+    });
     this.name = 'MalformedResponseError';
+  }
+}
+
+export class AuthenticationError extends ScanProviderError {
+  constructor(upstreamStatus: 401 | 403) {
+    super('authentication_failed', 'Scanning is temporarily unavailable.', { upstreamStatus });
+    this.name = 'AuthenticationError';
   }
 }
 

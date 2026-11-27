@@ -1,1 +1,79 @@
 @import 'tailwindcss';
+
+/* Single source of truth for every colour, type step, spacing and radius token. */
+@theme {
+  --color-background: #f9f9f7;
+  --color-text: #171917;
+  --color-muted: #565b55;
+  --color-divider: #8a9089;
+  --color-accent: #0c5852;
+  --color-on-accent: #ffffff;
+  --color-clean: #176b3a;
+  --color-suspicious: #855400;
+  --color-malicious: #a02424;
+
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --text-display: clamp(2rem, 4.6vw, 3.5rem);
+  --text-h2: 1.625rem;
+  --text-body: 1rem;
+  --text-small: 0.8125rem;
+  --text-mono: 0.8125rem;
+
+  --spacing-section: 7rem;
+  --spacing-section-sm: 4rem;
+  --spacing-gutter: 1.25rem;
+  --spacing-gutter-lg: 2rem;
+  --spacing-row: 2rem;
+  --layout-max: 72rem;
+
+  --radius-control: 2px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a,
+  button,
+  input,
+  summary {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  summary {
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    a,
+    button,
+    input,
+    summary {
+      transition: none;
+    }
+  }
+}

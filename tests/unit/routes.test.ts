@@ -8,6 +8,7 @@ import type { ServerInfrastructure } from '@/server/container';
 import type { ScanResult } from '@/types';
 import { InMemoryRateLimiter } from '@/server/rate-limit/in-memory-rate-limiter';
 import {
+  AuthenticationError,
   MalformedResponseError,
   NotFoundError,
   QuotaExceededError,
@@ -78,6 +79,7 @@ function assertNoStore(response: Response): void {
 }
 
 beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
   lookupFile = vi.fn().mockResolvedValue({ kind: 'found', result });
   submitUrl = vi.fn().mockResolvedValue({ kind: 'queued', analysisId: ID, pollAfterSeconds: 15 });
   getAnalysis = vi
@@ -223,6 +225,22 @@ describe('API routes: throttling and errors', () => {
     });
   });
 
+  it.each([401, 403] as const)('maps a VirusTotal %i to a generic 503', async (status) => {
+    lookupFile.mockRejectedValue(new AuthenticationError(status));
+    const response = await getFileRoute(request('/api/files'), {
+      params: Promise.resolve({ sha256: HASH }),
+    });
+
+    expect(response.status).toBe(503);
+    const body = await response.text();
+    expect(body).not.toContain('key');
+    expect(body).not.toContain('apikey');
+    assertNoStore(response);
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining(`VirusTotal rejected the API key (${String(status)})`),
+    );
+  });
+
   it('returns a generic 503 when the server is unconfigured', async () => {
     mockedInfra.mockImplementation(() => {
       throw new ServerNotConfiguredError();
@@ -235,5 +253,6 @@ describe('API routes: throttling and errors', () => {
       error: { message: 'Scanning is temporarily unavailable.' },
     });
     assertNoStore(response);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('VT_API_KEY is not set.'));
   });
 });

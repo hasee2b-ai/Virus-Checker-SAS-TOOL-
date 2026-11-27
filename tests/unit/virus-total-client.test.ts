@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { VT_REPORT_BASE_URL, VT_URL_REPORT_BASE_URL } from '@/lib/constants';
-import type { ScanProviderError } from '@/server/errors';
+import type { MalformedResponseError, ScanProviderError } from '@/server/errors';
 import { VirusTotalClient } from '@/server/clients/virus-total-client';
 import type { FetchResponse } from '@/server/clients/virus-total-client';
 import { createFetchStub, jsonResponse, brokenJsonResponse } from '../helpers/fetch';
@@ -163,6 +163,18 @@ describe('VirusTotalClient error mapping and key safety', () => {
       'QuotaExceededError',
       'quota_exceeded',
     ],
+    [
+      '401 unauthorized',
+      jsonResponse({ error: { code: 'AuthenticationRequiredError', message: 'raw' } }, 401),
+      'AuthenticationError',
+      'authentication_failed',
+    ],
+    [
+      '403 forbidden',
+      jsonResponse({ error: { code: 'ForbiddenError', message: 'raw' } }, 403),
+      'AuthenticationError',
+      'authentication_failed',
+    ],
     ['500 upstream', jsonResponse(upstreamErrorResponse, 500), 'UpstreamError', 'upstream_error'],
     ['malformed JSON', brokenJsonResponse(), 'MalformedResponseError', 'malformed_response'],
     [
@@ -180,6 +192,19 @@ describe('VirusTotalClient error mapping and key safety', () => {
       await expectProviderError(client.getFileReport(HASH), name, code);
     },
   );
+
+  it('records the malformed field name without any value', async () => {
+    const { client } = makeClient([jsonResponse({ data: { attributes: {}, id: HASH } })]);
+    try {
+      await client.getFileReport(HASH);
+      expect.unreachable('Expected a malformed response error');
+    } catch (error: unknown) {
+      expect((error as MalformedResponseError).fieldPath).toBe(
+        'data.attributes.last_analysis_stats',
+      );
+      expect(JSON.stringify(error)).not.toContain(HASH);
+    }
+  });
 
   it('maps network failures to UpstreamError', async () => {
     const client = new VirusTotalClient({

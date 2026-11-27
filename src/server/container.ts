@@ -135,7 +135,6 @@ export function getServerInfrastructure(): ServerInfrastructure {
 /** Route entry point: fails fast with a generic 503 when the key is absent. */
 export function getConfiguredServerInfrastructure(): ServerInfrastructure {
   if (!isServerConfigured()) {
-    console.error('Clearscan: server configuration is incomplete.');
     throw new ServerNotConfiguredError();
   }
   return getServerInfrastructure();

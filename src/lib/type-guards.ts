@@ -1,15 +1,22 @@
 import type {
+  AnalysisCompletedResponse,
+  AnalysisPendingResponse,
   AnalysisState,
   AnalysisStatus,
+  ApiErrorBody,
+  ApiErrorCode,
   EngineCategory,
   EngineResult,
   FileDetails,
+  FileLookupResponse,
   ScanResult,
   UploadTicket,
   UrlDetails,
+  UrlQueuedResponse,
+  UrlResultResponse,
   Verdict,
 } from '@/types';
-import { ENGINE_CATEGORIES } from './constants';
+import { API_ERROR_CODES, ENGINE_CATEGORIES } from './constants';
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -69,7 +76,7 @@ export function isUrlDetails(value: unknown): value is UrlDetails {
   return (
     isRecord(value) &&
     value.kind === 'url' &&
-    typeof value.url === 'string' &&
+    isNullableString(value.url) &&
     isNullableString(value.finalUrl)
   );
 }
@@ -84,7 +91,7 @@ export function isScanResult(value: unknown): value is ScanResult {
     Array.isArray(value.engines) &&
     value.engines.every(isEngineResult) &&
     (isFileDetails(value.details) || isUrlDetails(value.details)) &&
-    typeof value.permalink === 'string'
+    (value.permalink === null || typeof value.permalink === 'string')
   );
 }
 
@@ -99,4 +106,54 @@ export function isAnalysisState(value: unknown): value is AnalysisState {
 
 export function isUploadTicket(value: unknown): value is UploadTicket {
   return isRecord(value) && typeof value.uploadUrl === 'string' && value.uploadUrl.length > 0;
+}
+
+export function isPositiveNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+export function isApiErrorCode(value: unknown): value is ApiErrorCode {
+  return typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value);
+}
+
+export function isApiErrorBody(value: unknown): value is ApiErrorBody {
+  if (!isRecord(value) || !isRecord(value.error)) {
+    return false;
+  }
+  const error = value.error;
+  return (
+    isApiErrorCode(error.code) &&
+    typeof error.message === 'string' &&
+    (error.retryAfterSeconds === undefined || isNonNegativeInteger(error.retryAfterSeconds))
+  );
+}
+
+export function isFileLookupResponse(value: unknown): value is FileLookupResponse {
+  return isRecord(value) && value.kind === 'found' && isScanResult(value.result);
+}
+
+export function isUrlResultResponse(value: unknown): value is UrlResultResponse {
+  return isRecord(value) && value.kind === 'result' && isScanResult(value.result);
+}
+
+export function isUrlQueuedResponse(value: unknown): value is UrlQueuedResponse {
+  return (
+    isRecord(value) &&
+    value.kind === 'queued' &&
+    isNonEmptyString(value.analysisId) &&
+    isPositiveNumber(value.pollAfterSeconds)
+  );
+}
+
+export function isAnalysisPendingResponse(value: unknown): value is AnalysisPendingResponse {
+  return (
+    isRecord(value) &&
+    value.kind === 'pending' &&
+    isAnalysisStatus(value.status) &&
+    isPositiveNumber(value.pollAfterSeconds)
+  );
+}
+
+export function isAnalysisCompletedResponse(value: unknown): value is AnalysisCompletedResponse {
+  return isRecord(value) && value.kind === 'completed' && isScanResult(value.result);
 }

@@ -32,6 +32,6 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
     }
     return noStoreJson({ kind: 'completed', result: outcome.result });
   } catch (error: unknown) {
-    return toErrorResponse(error);
+    return toErrorResponse(error, 'GET /api/analysis/[id]');
   }
 }

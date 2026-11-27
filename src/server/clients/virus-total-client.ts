@@ -16,6 +16,7 @@ import {
   isRecord,
 } from '@/lib/type-guards';
 import {
+  AuthenticationError,
   InvalidInputError,
   MalformedResponseError,
   NotFoundError,
@@ -54,10 +55,10 @@ function readRecord(value: unknown): Record<string, unknown> | undefined {
   return isRecord(value) ? value : undefined;
 }
 
-function requireRecord(value: unknown): Record<string, unknown> {
+function requireRecord(value: unknown, fieldPath: string): Record<string, unknown> {
   const record = readRecord(value);
   if (!record) {
-    throw new MalformedResponseError();
+    throw new MalformedResponseError(fieldPath);
   }
   return record;
 }
@@ -108,6 +109,16 @@ function readEngines(value: unknown): EngineResult[] {
 }
 
 /**
+ * VT documents URL analysis IDs as `u-<sha256 of canonicalized URL>-<timestamp>`.
+ * The hash gives a correct report link even on a cold instance with no URL context.
+ */
+export function urlReportPermalink(analysisId: string): string | null {
+  const match = /^u-([a-fA-F0-9]{64})-\d+$/.exec(analysisId);
+  const hash = match?.[1];
+  return hash ? `${VT_URL_REPORT_BASE_URL}/${hash.toLowerCase()}/detection` : null;
+}
+
+/**
  * The only code that knows VirusTotal's HTTP API. Raw JSON is parsed as
  * `unknown` and mapped to domain types before leaving this layer.
  */
@@ -133,10 +144,10 @@ export class VirusTotalClient implements ScanProvider {
 
   async submitUrl(url: string): Promise<AnalysisState> {
     const raw = await this.requestJson('/urls', 'POST', `url=${encodeURIComponent(url)}`);
-    const data = requireRecord(readRecord(raw)?.data);
+    const data = requireRecord(readRecord(raw)?.data, 'data');
     const id = readString(data.id);
     if (!id) {
-      throw new MalformedResponseError();
+      throw new MalformedResponseError('data.id');
     }
     return { id, status: 'queued', result: null };
   }
@@ -151,7 +162,7 @@ export class VirusTotalClient implements ScanProvider {
     const data = readRecord(raw)?.data;
     const uploadUrl = readString(data);
     if (!uploadUrl || !/^https?:\/\//.test(uploadUrl)) {
-      throw new MalformedResponseError();
+      throw new MalformedResponseError('data');
     }
     return { uploadUrl };
   }
@@ -180,7 +191,7 @@ export class VirusTotalClient implements ScanProvider {
     try {
       return await response.json();
     } catch {
-      throw new MalformedResponseError();
+      throw new MalformedResponseError('response.body');
     }
   }
 
@@ -189,16 +200,19 @@ export class VirusTotalClient implements ScanProvider {
       throw new NotFoundError();
     }
     if (response.status === 400) {
-      throw new InvalidInputError();
+      throw new InvalidInputError(response.status);
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new AuthenticationError(response.status);
     }
     if (response.status === 429) {
       const code = await this.readProviderErrorCode(response);
       if (code === 'QuotaExceededError') {
         throw new QuotaExceededError();
       }
-      throw new RateLimitedError();
+      throw new RateLimitedError(undefined, response.status);
     }
-    throw new UpstreamError();
+    throw new UpstreamError(response.status);
   }
 
   /** Reads only the VT error code; never keeps or forwards the response body. */
@@ -214,15 +228,15 @@ export class VirusTotalClient implements ScanProvider {
   }
 
   private mapFileReport(raw: unknown, sha256: string): ScanResult {
-    const data = requireRecord(readRecord(raw)?.data);
-    const attributes = requireRecord(data.attributes);
+    const data = requireRecord(readRecord(raw)?.data, 'data');
+    const attributes = requireRecord(data.attributes, 'data.attributes');
     const stats = readStats(attributes['last_analysis_stats']);
     if (!stats) {
-      throw new MalformedResponseError();
+      throw new MalformedResponseError('data.attributes.last_analysis_stats');
     }
     const verdict = deriveVerdict('completed', stats);
     if (verdict === 'pending') {
-      throw new MalformedResponseError();
+      throw new MalformedResponseError('data.attributes.last_analysis_stats');
     }
 
     const name = readString(attributes['meaningful_name']) ?? readString(attributes.name) ?? sha256;
@@ -255,11 +269,11 @@ export class VirusTotalClient implements ScanProvider {
     id: string,
     submittedUrl?: string,
   ): Promise<AnalysisState> {
-    const data = requireRecord(readRecord(raw)?.data);
-    const attributes = requireRecord(data.attributes);
+    const data = requireRecord(readRecord(raw)?.data, 'data');
+    const attributes = requireRecord(data.attributes, 'data.attributes');
     const statusValue = attributes.status;
     if (!isAnalysisStatus(statusValue)) {
-      throw new MalformedResponseError();
+      throw new MalformedResponseError('data.attributes.status');
     }
     const status: AnalysisStatus = statusValue;
     const analysisId = readString(data.id) ?? id;
@@ -270,19 +284,22 @@ export class VirusTotalClient implements ScanProvider {
 
     const stats = readStats(attributes.stats);
     if (!stats) {
-      throw new MalformedResponseError();
+      throw new MalformedResponseError('data.attributes.stats');
     }
     const verdict = deriveVerdict(status, stats);
     if (verdict === 'pending') {
-      throw new MalformedResponseError();
+      throw new MalformedResponseError('data.attributes.stats');
     }
 
-    const url = submittedUrl ?? readString(attributes.url) ?? '';
+    const url = submittedUrl ?? readString(attributes.url) ?? null;
     const details: UrlDetails = {
       kind: 'url',
       url,
       finalUrl: readString(attributes['final_url']) ?? null,
     };
+    const permalink =
+      urlReportPermalink(analysisId) ??
+      (url ? `${VT_URL_REPORT_BASE_URL}/${await this.hashFn(url)}/detection` : null);
 
     return {
       id: analysisId,
@@ -294,7 +311,7 @@ export class VirusTotalClient implements ScanProvider {
         totalEngines: countTotalEngines(stats),
         engines: readEngines(attributes.results),
         details,
-        permalink: `${VT_URL_REPORT_BASE_URL}/${await this.hashFn(url)}/detection`,
+        permalink,
       },
     };
   }
