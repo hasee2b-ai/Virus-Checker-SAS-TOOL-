@@ -20,6 +20,7 @@ const fileResult: ScanResult = {
   analysisId: HASH,
   verdict: 'clean',
   detections: 0,
+  suspiciousCount: 0,
   totalEngines: 1,
   engines: [],
   details: {
@@ -37,6 +38,7 @@ const urlResult: ScanResult = {
   analysisId: ID,
   verdict: 'clean',
   detections: 0,
+  suspiciousCount: 0,
   totalEngines: 1,
   engines: [],
   details: { kind: 'url', url: URL, finalUrl: null },

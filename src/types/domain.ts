@@ -49,6 +49,7 @@ export interface ScanResult {
   readonly analysisId: string;
   readonly verdict: Verdict;
   readonly detections: number;
+  readonly suspiciousCount: number;
   readonly totalEngines: number;
   readonly engines: readonly EngineResult[];
   readonly details: ScanDetails;

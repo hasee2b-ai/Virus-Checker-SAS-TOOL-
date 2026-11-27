@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatDetectionCount } from '@/lib/format';
+import { formatBytes } from '@/lib/format';
 
 describe('formatBytes', () => {
   it.each([
@@ -15,11 +15,5 @@ describe('formatBytes', () => {
   it('does not emit invalid values', () => {
     expect(formatBytes(-1)).toBe('—');
     expect(formatBytes(Number.NaN)).toBe('—');
-  });
-});
-
-describe('formatDetectionCount', () => {
-  it('renders a tally', () => {
-    expect(formatDetectionCount(3, 70)).toBe('3 of 70');
   });
 });

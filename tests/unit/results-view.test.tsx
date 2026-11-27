@@ -4,8 +4,12 @@ import { ResultsView } from '@/features/scan/results-view';
 import { ResultsSection } from '@/features/scan/results-section';
 import type { EngineResult, ScanResult, Verdict } from '@/types';
 
-function engine(name: string, category: EngineResult['category']): EngineResult {
-  return { engine: name, category, result: category === 'malicious' ? 'Trojan' : null };
+function engine(
+  name: string,
+  category: EngineResult['category'],
+  result: string | null = null,
+): EngineResult {
+  return { engine: name, category, result };
 }
 
 function makeResult(overrides: Partial<ScanResult> = {}): ScanResult {
@@ -13,6 +17,7 @@ function makeResult(overrides: Partial<ScanResult> = {}): ScanResult {
     analysisId: 'analysis-1',
     verdict: 'clean',
     detections: 0,
+    suspiciousCount: 0,
     totalEngines: 3,
     engines: [engine('Avast', 'harmless'), engine('ClamAV', 'undetected')],
     details: {
@@ -26,20 +31,69 @@ function makeResult(overrides: Partial<ScanResult> = {}): ScanResult {
 }
 
 describe('ResultsView', () => {
-  it.each([
-    ['clean', 'Clean'],
-    ['suspicious', 'Suspicious'],
-    ['malicious', 'Malicious'],
-  ] as ReadonlyArray<readonly [Verdict, string]>)(
-    'renders the %s verdict and tally',
-    (verdict, label) => {
+  const verdictCases: ReadonlyArray<readonly [Verdict, string, number, number, string, string]> = [
+    [
+      'clean',
+      'Clean',
+      0,
+      0,
+      'No engine flagged this URL (3 checked).',
+      'A clean result is not a guarantee of safety.',
+    ],
+    [
+      'suspicious',
+      'Suspicious',
+      0,
+      1,
+      '1 of 3 engines flagged this URL as suspicious.',
+      'Be careful with this URL. The full report has the details.',
+    ],
+    [
+      'malicious',
+      'Malicious',
+      2,
+      0,
+      '2 of 3 engines flagged this URL as malicious.',
+      'Be careful with this URL. The full report has the details.',
+    ],
+  ];
+
+  it.each(verdictCases)(
+    'renders the %s verdict, consistent count and note',
+    (verdict, label, malicious, suspicious, sentence, note) => {
       render(
-        <ResultsView result={makeResult({ verdict })} submittedUrl="https://example.com/page" />,
+        <ResultsView
+          result={makeResult({ verdict, detections: malicious, suspiciousCount: suspicious })}
+          submittedUrl="https://example.com/page"
+        />,
       );
-      expect(screen.getByText(label)).toBeInTheDocument();
-      expect(screen.getByText(/engines flagged this URL/)).toHaveTextContent('0 of 3');
+      expect(screen.getAllByText(label, { exact: true }).length).toBeGreaterThan(0);
+      expect(screen.getByText(sentence)).toBeInTheDocument();
+      expect(screen.getByText(note, { exact: false })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Read why' })).toHaveAttribute('href', '#faq');
     },
   );
+
+  it('uses one label per engine category and only appends informative raw text', () => {
+    const result = makeResult({
+      engines: [
+        engine('A', 'malicious', 'phishing'),
+        engine('B', 'malicious', 'Malicious'),
+        engine('C', 'suspicious', 'suspicious'),
+        engine('D', 'harmless', 'clean'),
+        engine('E', 'undetected', 'unrated'),
+      ],
+      detections: 2,
+      suspiciousCount: 1,
+    });
+    render(<ResultsView result={result} submittedUrl="https://example.com/page" />);
+    expect(screen.getByText('Malicious · phishing')).toBeInTheDocument();
+    expect(screen.getByText('Malicious', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Suspicious', { exact: true })).toBeInTheDocument();
+    expect(screen.getAllByText('Clean', { exact: true }).length).toBeGreaterThan(0);
+    expect(screen.getByText('Not detected', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(/Suspicious: suspicious/)).not.toBeInTheDocument();
+  });
 
   it('falls back to the typed URL and hides null rows', () => {
     const result = makeResult({
@@ -52,13 +106,14 @@ describe('ResultsView', () => {
     expect(screen.queryByText('Full report')).not.toBeInTheDocument();
   });
 
-  it('lists flagged engines first and keeps the rest in a disclosure', () => {
+  it('lists flagged engines first and keeps the all-engines disclosure closed', () => {
     const result = makeResult({
       detections: 2,
+      suspiciousCount: 1,
       engines: [
-        engine('Avast', 'harmless'),
-        engine('SuspiciousEngine', 'suspicious'),
-        engine('MaliciousEngine', 'malicious'),
+        engine('Avast', 'harmless', 'clean'),
+        engine('SuspiciousEngine', 'suspicious', 'Riskware'),
+        engine('MaliciousEngine', 'malicious', 'Trojan'),
       ],
     });
     render(<ResultsView result={result} submittedUrl="https://example.com/page" />);
@@ -71,6 +126,7 @@ describe('ResultsView', () => {
 
     const disclosure = screen.getByText('All engines (1)').closest('details');
     expect(disclosure).not.toBeNull();
+    expect(disclosure).not.toHaveAttribute('open');
     expect(within(disclosure as HTMLElement).getByText('Avast')).toBeInTheDocument();
   });
 
@@ -85,6 +141,23 @@ describe('ResultsView', () => {
       'scope',
       'col',
     );
+  });
+
+  it('renders URL and Final URL as plain text, never links', () => {
+    const { container } = render(
+      <ResultsView result={makeResult()} submittedUrl="https://example.com/page" />,
+    );
+    const definitionList = container.querySelector('dl');
+    expect(definitionList).not.toBeNull();
+    const links = within(definitionList as HTMLElement).getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('View full report on VirusTotal');
+
+    for (const value of ['https://example.com/page', 'https://example.com/final']) {
+      const element = screen.getByText(value);
+      expect(element.tagName).toBe('SPAN');
+      expect(element.closest('a')).toBeNull();
+    }
   });
 
   it('wraps long hashes and renders file details', () => {

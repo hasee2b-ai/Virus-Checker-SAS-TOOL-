@@ -127,11 +127,26 @@ describe('VirusTotalClient mapping', () => {
     expect(analysis.result).toMatchObject({
       verdict: 'malicious',
       detections: 4,
+      suspiciousCount: 0,
       totalEngines: 70,
       details: { kind: 'url', url: SUBMITTED_URL, finalUrl: 'https://example.com/final' },
       permalink: `${VT_URL_REPORT_BASE_URL}/urlhash/detection`,
     });
     expect(analysis.result?.engines).toHaveLength(2);
+  });
+
+  it('uses the documented last_final_url attribute for the final URL', async () => {
+    const raw = JSON.parse(JSON.stringify(analysisCompleted)) as {
+      data: { attributes: Record<string, unknown> };
+    };
+    raw.data.attributes['last_final_url'] = 'https://example.com/after-redirects';
+    const { client } = makeClient([jsonResponse(raw)]);
+
+    const analysis = await client.getAnalysis('analysis-123', SUBMITTED_URL);
+    expect(analysis.result?.details).toMatchObject({
+      kind: 'url',
+      finalUrl: 'https://example.com/after-redirects',
+    });
   });
 
   it('maps a one-time upload URL', async () => {

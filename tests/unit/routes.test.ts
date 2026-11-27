@@ -26,6 +26,7 @@ const result: ScanResult = {
   analysisId: HASH,
   verdict: 'clean',
   detections: 0,
+  suspiciousCount: 0,
   totalEngines: 1,
   engines: [],
   details: { kind: 'url', url: 'https://example.com/', finalUrl: null },

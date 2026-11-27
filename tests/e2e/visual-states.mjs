@@ -22,11 +22,12 @@ if (!ready) {
   throw new Error(`Dev server did not become ready at ${base}`);
 }
 
-function makeResult(verdict, detections, engines) {
+function makeResult(verdict, detections, suspiciousCount, engines) {
   return {
     analysisId: 'analysis-1',
     verdict,
     detections,
+    suspiciousCount,
     totalEngines: 3,
     engines,
     details: { kind: 'url', url: 'https://example.com/page', finalUrl: null },
@@ -34,14 +35,19 @@ function makeResult(verdict, detections, engines) {
   };
 }
 
-const cleanResult = makeResult('clean', 0, [
+const cleanResult = makeResult('clean', 0, 0, [
   { engine: 'Avast', category: 'harmless', result: 'clean' },
-  { engine: 'ClamAV', category: 'harmless', result: 'clean' },
+  { engine: 'ClamAV', category: 'harmless', result: 'unrated' },
 ]);
-const maliciousResult = makeResult('malicious', 2, [
+const maliciousResult = makeResult('malicious', 2, 1, [
   { engine: 'Avast', category: 'harmless', result: 'clean' },
-  { engine: 'MaliciousEngine', category: 'malicious', result: 'Trojan' },
+  { engine: 'MaliciousEngine', category: 'malicious', result: 'phishing' },
   { engine: 'SuspiciousEngine', category: 'suspicious', result: 'Riskware' },
+]);
+const suspiciousResult = makeResult('suspicious', 0, 1, [
+  { engine: 'Avast', category: 'harmless', result: 'clean' },
+  { engine: 'SuspiciousEngine', category: 'suspicious', result: 'phishing' },
+  { engine: 'ClamAV', category: 'undetected', result: 'unrated' },
 ]);
 
 async function configure(page, state) {
@@ -68,15 +74,16 @@ async function configure(page, state) {
     );
     return /The scan service is unavailable/;
   }
-  if (state === 'done-clean') {
+  if (state === 'done-clean' || state === 'done-suspicious') {
+    const result = state === 'done-clean' ? cleanResult : suspiciousResult;
     await page.route('**/api/urls', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ kind: 'result', result: cleanResult }),
+        body: JSON.stringify({ kind: 'result', result }),
       }),
     );
-    return /Clean/;
+    return state === 'done-clean' ? /Clean/ : /Suspicious/;
   }
   await page.route('**/api/urls', (route) =>
     route.fulfill({
@@ -110,7 +117,14 @@ for (const [name, width, height] of [
   ['360x800', 360, 800],
   ['1280x800', 1280, 800],
 ]) {
-  for (const state of ['scanning', 'done-clean', 'done-malicious', 'busy', 'error']) {
+  for (const state of [
+    'scanning',
+    'done-clean',
+    'done-suspicious',
+    'done-malicious',
+    'busy',
+    'error',
+  ]) {
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage();
     const waitFor = await configure(page, state);

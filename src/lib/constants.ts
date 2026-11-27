@@ -1,4 +1,5 @@
 /** Single home for every number and route that is shared across layers. */
+import type { EngineCategory } from '@/types';
 
 export const APP_NAME = 'Clearscan';
 
@@ -60,6 +61,21 @@ export const VT_URL_REPORT_BASE_URL = 'https://www.virustotal.com/gui/url';
 export const VERDICT = {
   maliciousThreshold: 3,
 } as const;
+
+/** Exhaustive by type: adding an engine category must be handled here. */
+export const ENGINE_RESULT_LABELS: Record<EngineCategory, string> = {
+  malicious: 'Malicious',
+  suspicious: 'Suspicious',
+  harmless: 'Clean',
+  undetected: 'Not detected',
+  timeout: 'Timed out',
+  'confirmed-timeout': 'Timed out',
+  failure: 'Failed',
+  'type-unsupported': 'Not supported',
+};
+
+/** Raw engine text that repeats the normalized label and is not worth showing. */
+export const REDUNDANT_ENGINE_RESULTS = ['clean', 'unrated', 'suspicious', 'malicious'] as const;
 
 export const API_ERROR_CODES = [
   'invalid_input',

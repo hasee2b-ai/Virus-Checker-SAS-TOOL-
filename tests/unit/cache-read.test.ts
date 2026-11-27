@@ -7,6 +7,7 @@ const validResult: ScanResult = {
   analysisId: 'a'.repeat(64),
   verdict: 'clean',
   detections: 0,
+  suspiciousCount: 0,
   totalEngines: 2,
   engines: [],
   details: { kind: 'url', url: 'https://example.com', finalUrl: null },

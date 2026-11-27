@@ -54,6 +54,7 @@ describe('getAnalysis on a cold serverless instance', () => {
       analysisId: 'analysis-123',
       verdict: 'malicious',
       detections: 4,
+      suspiciousCount: 0,
       totalEngines: 70,
       engines: [
         { engine: 'ALYac', category: 'malicious', result: 'Trojan.Generic' },

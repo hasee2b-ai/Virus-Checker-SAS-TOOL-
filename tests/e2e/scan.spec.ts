@@ -4,6 +4,7 @@ const maliciousResult = {
   analysisId: 'analysis-1',
   verdict: 'malicious',
   detections: 2,
+  suspiciousCount: 1,
   totalEngines: 3,
   engines: [
     { engine: 'Avast', category: 'harmless', result: 'clean' },
@@ -49,7 +50,9 @@ test('submit, poll and render the verdict with engines', async ({ page }) => {
   await submit(page);
   await expect(page.getByText(/Scanning\. This can take longer/)).toBeVisible();
   await expect(page.getByText('Malicious', { exact: true })).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText('2 of 3 engines flagged this URL.')).toBeVisible();
+  await expect(
+    page.getByText('2 of 3 engines flagged this URL as malicious and 1 as suspicious.'),
+  ).toBeVisible();
   await expect(page.getByRole('table', { name: 'Engine results' })).toContainText(
     'MaliciousEngine',
   );

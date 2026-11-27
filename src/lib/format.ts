@@ -14,8 +14,3 @@ export function formatBytes(bytes: number): string {
   const rounded = exponent === 0 ? Math.round(value) : Math.round(value * 10) / 10;
   return `${String(rounded)} ${BYTE_UNITS[exponent] ?? 'B'}`;
 }
-
-/** "3 / 70" style detection tally. */
-export function formatDetectionCount(detections: number, totalEngines: number): string {
-  return `${String(detections)} of ${String(totalEngines)}`;
-}

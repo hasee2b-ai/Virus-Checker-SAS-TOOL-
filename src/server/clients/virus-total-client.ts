@@ -257,6 +257,7 @@ export class VirusTotalClient implements ScanProvider {
       analysisId: sha256,
       verdict,
       detections: stats.malicious,
+      suspiciousCount: stats.suspicious,
       totalEngines: countTotalEngines(stats),
       engines: readEngines(attributes['last_analysis_results']),
       details,
@@ -295,7 +296,8 @@ export class VirusTotalClient implements ScanProvider {
     const details: UrlDetails = {
       kind: 'url',
       url,
-      finalUrl: readString(attributes['final_url']) ?? null,
+      finalUrl:
+        readString(attributes['last_final_url']) ?? readString(attributes['final_url']) ?? null,
     };
     const permalink =
       urlReportPermalink(analysisId) ??
@@ -308,6 +310,7 @@ export class VirusTotalClient implements ScanProvider {
         analysisId,
         verdict,
         detections: stats.malicious,
+        suspiciousCount: stats.suspicious,
         totalEngines: countTotalEngines(stats),
         engines: readEngines(attributes.results),
         details,

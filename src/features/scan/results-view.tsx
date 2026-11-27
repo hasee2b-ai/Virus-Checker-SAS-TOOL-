@@ -1,8 +1,10 @@
 'use client';
 
-import { formatBytes, formatDetectionCount } from '@/lib/format';
+import { faqLinkLabel, verdictNote } from '@/content/results';
+import { describeDetections } from '@/lib/detections';
+import { formatBytes } from '@/lib/format';
 import type { EngineResult, ScanResult } from '@/types';
-import { presentVerdict } from './verdict-presentation';
+import { describeEngineResult, presentVerdict } from './verdict-presentation';
 
 function isFlagged(engine: EngineResult): boolean {
   return engine.category === 'malicious' || engine.category === 'suspicious';
@@ -10,11 +12,6 @@ function isFlagged(engine: EngineResult): boolean {
 
 function engineRank(engine: EngineResult): number {
   return engine.category === 'malicious' ? 0 : 1;
-}
-
-function resultLabel(engine: EngineResult): string {
-  const category = engine.category.charAt(0).toUpperCase() + engine.category.slice(1);
-  return engine.result ? `${category}: ${engine.result}` : category;
 }
 
 export interface ResultsViewProps {
@@ -30,6 +27,7 @@ export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.J
   });
   const others = result.engines.filter((engine) => !isFlagged(engine));
   const details = result.details;
+  const subject = details.kind === 'url' ? 'URL' : 'file';
   const shownUrl = details.kind === 'url' ? (details.url ?? submittedUrl) : null;
 
   return (
@@ -40,15 +38,22 @@ export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.J
         {verdict.label}
       </p>
       <p className="mt-4 max-w-[65ch] text-body">
-        {formatDetectionCount(result.detections, result.totalEngines)} engines flagged this URL.
+        {describeDetections(
+          {
+            malicious: result.detections,
+            suspicious: result.suspiciousCount,
+            total: result.totalEngines,
+          },
+          subject,
+        )}
       </p>
       <p className="mt-3 text-small text-muted">
-        A clean result is not a guarantee of safety.{' '}
+        {verdictNote({ verdict: result.verdict, subject })}{' '}
         <a
           href="#faq"
           className="text-accent underline decoration-1 underline-offset-4 hover:text-text"
         >
-          Read why
+          {faqLinkLabel}
         </a>
       </p>
 
@@ -56,13 +61,17 @@ export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.J
         {shownUrl !== null ? (
           <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
             <dt className="text-small text-muted">URL</dt>
-            <dd className="break-all font-mono text-mono">{shownUrl}</dd>
+            <dd>
+              <span className="break-all font-mono text-mono">{shownUrl}</span>
+            </dd>
           </div>
         ) : null}
         {details.kind === 'url' && details.finalUrl !== null ? (
           <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
             <dt className="text-small text-muted">Final URL</dt>
-            <dd className="break-all font-mono text-mono">{details.finalUrl}</dd>
+            <dd>
+              <span className="break-all font-mono text-mono">{details.finalUrl}</span>
+            </dd>
           </div>
         ) : null}
         {details.kind === 'file' ? (
@@ -131,7 +140,9 @@ export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.J
               <th scope="row" className="py-2 pr-3 text-body font-semibold">
                 {engine.engine}
               </th>
-              <td className="break-words py-2 pl-3 text-body text-muted">{resultLabel(engine)}</td>
+              <td className="break-words py-2 pl-3 text-body text-muted">
+                {describeEngineResult(engine)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -161,7 +172,7 @@ export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.J
                     {engine.engine}
                   </th>
                   <td className="break-words py-2 pl-3 text-body text-muted">
-                    {resultLabel(engine)}
+                    {describeEngineResult(engine)}
                   </td>
                 </tr>
               ))}
