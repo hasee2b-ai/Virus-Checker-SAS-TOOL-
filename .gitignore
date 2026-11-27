@@ -1,0 +1,24 @@
+# dependencies
+/node_modules
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# local env files (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# test output
+/coverage
+/playwright-report
+/test-results
+/blob-report
+/playwright/.cache
+
+# misc
+*.tsbuildinfo
+.DS_Store
+npm-debug.log*

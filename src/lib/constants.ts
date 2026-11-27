@@ -1,0 +1,91 @@
+/** Single home for every number and route that is shared across layers. */
+
+export const APP_NAME = 'Clearscan';
+
+export const LIMITS = {
+  sha256HexLength: 64,
+  maxUrlLength: 2048,
+  /** Sane cap for VirusTotal analysis IDs (documented IDs are far shorter). */
+  maxAnalysisIdLength: 256,
+  /** VirusTotal's inline upload endpoint accepts files up to 32 MB. */
+  maxFileBytes: 32 * 1024 * 1024,
+  /** Vercel serverless functions cap request bodies at ~4.5 MB; keep headroom. */
+  inlineUploadMaxBytes: 4 * 1024 * 1024,
+} as const;
+
+/** One upstream poll per analysis per this interval; the server enforces pacing. */
+export const MIN_POLL_INTERVAL_SECONDS = 15;
+
+export const CACHE_TTL_SECONDS = {
+  fileReport: 60 * 60,
+  urlReport: 60 * 60,
+  /** Brief negative cache avoids repeated lookups for brand-new files. */
+  notFound: 30,
+  /** Pending polls are served from cache for exactly the poll interval. */
+  analysisPending: MIN_POLL_INTERVAL_SECONDS,
+  analysisResult: 60 * 60,
+  uploadTicket: 5 * 60,
+} as const;
+
+export const RATE_LIMITS = {
+  submit: { windowMs: 60_000, maxRequests: 3 },
+  lookup: { windowMs: 60_000, maxRequests: 10 },
+  poll: { windowMs: 60_000, maxRequests: 20 },
+} as const;
+
+export const POLLING = {
+  minIntervalSeconds: MIN_POLL_INTERVAL_SECONDS,
+  maxAttempts: 15,
+  backoffMultiplier: 1.5,
+  maxIntervalSeconds: 60,
+} as const;
+
+export const API_ROUTES = {
+  scanFile: '/api/scan/file',
+  scanUrl: '/api/scan/url',
+  analysis: '/api/analysis',
+  uploadUrl: '/api/upload-url',
+} as const;
+
+export const VT_API_BASE_URL = 'https://www.virustotal.com/api/v3';
+export const VT_UPLOAD_URL_PATH = '/files/upload_url';
+export const VT_REPORT_BASE_URL = 'https://www.virustotal.com/gui/file';
+export const VT_URL_REPORT_BASE_URL = 'https://www.virustotal.com/gui/url';
+
+/** Verdict thresholds — every verdict decision uses these named values. */
+export const VERDICT = {
+  maliciousThreshold: 3,
+} as const;
+
+export const ENGINE_CATEGORIES = [
+  'malicious',
+  'suspicious',
+  'undetected',
+  'harmless',
+  'timeout',
+  'confirmed-timeout',
+  'failure',
+  'type-unsupported',
+] as const;
+
+/**
+ * The free key is shared by all visitors, so we stay slightly under VT's
+ * published ~4/min and ~500/day limits.
+ */
+export const VT_QUOTA = {
+  minuteWindowMs: 60_000,
+  dayWindowMs: 24 * 60 * 60 * 1000,
+  requestsPerMinute: 3,
+  requestsPerDay: 450,
+  keys: {
+    minute: 'vt:global:minute',
+    day: 'vt:global:day',
+  },
+} as const;
+
+export const VT_REQUEST_TIMEOUT_MS = 8_000;
+/** After an upstream 429/quota error, block all outbound calls for this long. */
+export const VT_UPSTREAM_COOLDOWN_SECONDS = 60;
+
+export const CACHE_MAX_ENTRIES = 500;
+export const RATE_LIMIT_MAX_KEYS = 10_000;

@@ -1,0 +1,216 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createCoalescer } from '@/lib/coalesce';
+import type { AnalysisState, ScanResult } from '@/types';
+import { InMemoryCacheStore } from '@/server/cache/in-memory-cache-store';
+import type { ScanProvider } from '@/server/clients/scan-provider';
+import {
+  MalformedResponseError,
+  NotFoundError,
+  QuotaExceededError,
+  RateLimitedError,
+  UpstreamError,
+} from '@/server/errors';
+import { cacheKeys, ScanService } from '@/server/services/scan-service';
+
+const HASH = 'a'.repeat(64);
+const URL = 'https://example.com/';
+const ID = 'analysis-123';
+
+const fileResult: ScanResult = {
+  analysisId: HASH,
+  verdict: 'clean',
+  detections: 0,
+  totalEngines: 1,
+  engines: [],
+  details: {
+    kind: 'file',
+    name: 'sample.txt',
+    size: 12,
+    mimeType: 'text/plain',
+    sha256: HASH,
+    sha1: null,
+    md5: null,
+  },
+  permalink: 'https://www.virustotal.com/gui/file/report',
+};
+const urlResult: ScanResult = {
+  analysisId: ID,
+  verdict: 'clean',
+  detections: 0,
+  totalEngines: 1,
+  engines: [],
+  details: { kind: 'url', url: URL, finalUrl: null },
+  permalink: 'https://www.virustotal.com/gui/url/report',
+};
+const queued: AnalysisState = { id: ID, status: 'queued', result: null };
+
+function makeProvider(overrides: Partial<ScanProvider> = {}): ScanProvider {
+  return {
+    getFileReport: vi.fn().mockResolvedValue(fileResult),
+    submitUrl: vi.fn().mockResolvedValue(queued),
+    getAnalysis: vi.fn().mockResolvedValue({
+      id: ID,
+      status: 'completed',
+      result: urlResult,
+    } satisfies AnalysisState),
+    getUploadUrl: vi.fn().mockResolvedValue({ uploadUrl: 'https://example.com/upload' }),
+    ...overrides,
+  };
+}
+
+describe('ScanService', () => {
+  let now: number;
+  let cache: InMemoryCacheStore;
+
+  beforeEach(() => {
+    now = 0;
+    cache = new InMemoryCacheStore({ now: () => now, maxEntries: 100 });
+  });
+
+  function makeService(provider: ScanProvider): ScanService {
+    return new ScanService({
+      provider,
+      cache,
+      clock: { nowMs: () => now },
+      coalescer: createCoalescer(),
+    });
+  }
+
+  it('serves a valid cached report without calling the provider', async () => {
+    await cache.set(cacheKeys.fileReport(HASH), fileResult, 3600);
+    const provider = makeProvider();
+
+    await expect(makeService(provider).lookupFile(HASH)).resolves.toEqual({
+      kind: 'found',
+      result: fileResult,
+    });
+    expect(provider.getFileReport).not.toHaveBeenCalled();
+  });
+
+  it('coalesces concurrent identical lookups into one upstream call', async () => {
+    let release: (value: ScanResult) => void = () => undefined;
+    const pending = new Promise<ScanResult>((resolve) => {
+      release = resolve;
+    });
+    const getFileReport = vi.fn(() => pending);
+    const provider = makeProvider({ getFileReport });
+    const service = makeService(provider);
+
+    const calls = [service.lookupFile(HASH), service.lookupFile(HASH), service.lookupFile(HASH)];
+    release(fileResult);
+    const results = await Promise.all(calls);
+
+    expect(getFileReport).toHaveBeenCalledTimes(1);
+    expect(results).toEqual([
+      { kind: 'found', result: fileResult },
+      { kind: 'found', result: fileResult },
+      { kind: 'found', result: fileResult },
+    ]);
+  });
+
+  it('briefly caches not-found and refetches after expiry', async () => {
+    const getFileReport = vi
+      .fn()
+      .mockRejectedValueOnce(new NotFoundError())
+      .mockResolvedValue(fileResult);
+    const provider = makeProvider({ getFileReport });
+    const service = makeService(provider);
+
+    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'not_found' });
+    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'not_found' });
+    expect(getFileReport).toHaveBeenCalledTimes(1);
+
+    now = 31_000;
+    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'found', result: fileResult });
+    expect(getFileReport).toHaveBeenCalledTimes(2);
+  });
+
+  it('serves pending polls from cache and polls VT after the interval', async () => {
+    const provider = makeProvider();
+    const service = makeService(provider);
+
+    await expect(service.submitUrl('  HTTPS://EXAMPLE.COM/#fragment  ')).resolves.toEqual({
+      kind: 'queued',
+      analysisId: ID,
+      pollAfterSeconds: 15,
+    });
+    expect(provider.submitUrl).toHaveBeenCalledWith(URL);
+
+    await service.getAnalysis(ID);
+    await service.getAnalysis(ID);
+    expect(provider.getAnalysis).not.toHaveBeenCalled();
+
+    now = 16_000;
+    await expect(service.getAnalysis(ID)).resolves.toEqual({
+      kind: 'completed',
+      result: urlResult,
+    });
+    expect(provider.getAnalysis).toHaveBeenCalledTimes(1);
+
+    await expect(service.submitUrl(URL)).resolves.toEqual({ kind: 'result', result: urlResult });
+    expect(provider.submitUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns remaining poll seconds based on the injected clock', async () => {
+    const provider = makeProvider();
+    const service = makeService(provider);
+    await service.submitUrl(URL);
+    now = 5_000;
+    await expect(service.getAnalysis(ID)).resolves.toMatchObject({
+      kind: 'pending',
+      pollAfterSeconds: 10,
+    });
+  });
+
+  it('caches a completed file analysis under its sha256', async () => {
+    const provider = makeProvider({
+      getAnalysis: vi.fn().mockResolvedValue({ id: ID, status: 'completed', result: fileResult }),
+    });
+    const service = makeService(provider);
+    await service.submitUrl(URL);
+    now = 16_000;
+
+    await service.getAnalysis(ID);
+    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'found', result: fileResult });
+    expect(provider.getFileReport).not.toHaveBeenCalled();
+  });
+
+  it('ignores a corrupted cache entry and refetches', async () => {
+    await cache.set(cacheKeys.fileReport(HASH), { broken: true }, 3600);
+    const provider = makeProvider();
+
+    await expect(makeService(provider).lookupFile(HASH)).resolves.toEqual({
+      kind: 'found',
+      result: fileResult,
+    });
+    expect(provider.getFileReport).toHaveBeenCalledTimes(1);
+  });
+
+  const errorCases: Array<[string, () => Error]> = [
+    ['rate limited', () => new RateLimitedError(5)],
+    ['quota exceeded', () => new QuotaExceededError()],
+    ['upstream', () => new UpstreamError()],
+    ['malformed', () => new MalformedResponseError()],
+  ];
+
+  it.each(errorCases)('propagates %s errors unchanged', async (_label, makeError) => {
+    const error = makeError();
+    const provider = makeProvider({
+      getFileReport: vi.fn().mockRejectedValue(error),
+      getAnalysis: vi.fn().mockRejectedValue(error),
+    });
+    const service = makeService(provider);
+
+    await expect(service.lookupFile(HASH)).rejects.toBe(error);
+    await expect(service.getAnalysis(ID)).rejects.toBe(error);
+  });
+
+  it('rejects malformed input in the service too', async () => {
+    const service = makeService(makeProvider());
+    await expect(service.lookupFile('nope')).rejects.toMatchObject({ code: 'invalid_input' });
+    await expect(service.submitUrl('ftp://example.com')).rejects.toMatchObject({
+      code: 'invalid_input',
+    });
+    await expect(service.getAnalysis('bad id')).rejects.toMatchObject({ code: 'invalid_input' });
+  });
+});

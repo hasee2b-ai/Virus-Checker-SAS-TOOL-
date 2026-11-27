@@ -1,0 +1,205 @@
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { VT_REPORT_BASE_URL, VT_URL_REPORT_BASE_URL } from '@/lib/constants';
+import type { ScanProviderError } from '@/server/errors';
+import { VirusTotalClient } from '@/server/clients/virus-total-client';
+import type { FetchResponse } from '@/server/clients/virus-total-client';
+import { createFetchStub, jsonResponse, brokenJsonResponse } from '../helpers/fetch';
+import {
+  analysisCompleted,
+  analysisInProgress,
+  analysisQueued,
+  fileReportFound,
+  fileReportNotFound,
+  invalidInputResponse,
+  quotaExceededResponse,
+  rateLimitedResponse,
+  upstreamErrorResponse,
+  uploadUrlResponse,
+  urlSubmitResponse,
+} from '../fixtures/vt-responses';
+
+const SECRET = 'vt_test_key_must_never_leak_123';
+const HASH = 'a'.repeat(64);
+const SUBMITTED_URL = 'https://example.com/page';
+
+function makeClient(responses: readonly FetchResponse[]) {
+  const { fetchFn, calls } = createFetchStub(responses);
+  const client = new VirusTotalClient({
+    baseUrl: 'https://vt.test/api/v3',
+    apiKey: SECRET,
+    fetchFn,
+    timeoutMs: 1_000,
+    hashFn: async () => 'urlhash',
+  });
+  return { client, calls };
+}
+
+function assertNoLeak(error: unknown): void {
+  expect(error).toBeInstanceOf(Error);
+  expect((error as Error).message).not.toContain(SECRET);
+  expect(JSON.stringify(error)).not.toContain(SECRET);
+}
+
+async function expectProviderError(
+  promise: Promise<unknown>,
+  name: string,
+  code: ScanProviderError['code'],
+): Promise<void> {
+  try {
+    await promise;
+    expect.unreachable('Expected the provider call to reject');
+  } catch (error: unknown) {
+    expect((error as Error).name).toBe(name);
+    expect((error as ScanProviderError).code).toBe(code);
+    assertNoLeak(error);
+  }
+}
+
+let consoleSpies: MockInstance[] = [];
+
+beforeEach(() => {
+  consoleSpies = [
+    vi.spyOn(console, 'log').mockImplementation(() => undefined),
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined),
+    vi.spyOn(console, 'error').mockImplementation(() => undefined),
+  ];
+});
+
+afterEach(() => {
+  for (const spy of consoleSpies) {
+    expect(spy).not.toHaveBeenCalled();
+  }
+});
+
+describe('VirusTotalClient mapping', () => {
+  it('maps a file report into the domain model', async () => {
+    const { client, calls } = makeClient([jsonResponse(fileReportFound)]);
+
+    const result = await client.getFileReport(HASH);
+
+    expect(result.verdict).toBe('suspicious');
+    expect(result.detections).toBe(2);
+    expect(result.totalEngines).toBe(70);
+    expect(result.engines.map((engine) => engine.engine)).toEqual(['ALYac', 'Avast', 'ClamAV']);
+    expect(result.details).toMatchObject({
+      kind: 'file',
+      name: 'sample.exe',
+      size: 2048,
+      mimeType: 'PE32 executable',
+      sha256: HASH,
+    });
+    expect(result.permalink).toBe(`${VT_REPORT_BASE_URL}/${HASH}/detection`);
+    expect(calls[0]?.url).toBe(`https://vt.test/api/v3/files/${HASH}`);
+    expect(calls[0]?.init.method).toBe('GET');
+  });
+
+  it('sends the key in the x-apikey header on every request', async () => {
+    const { client, calls } = makeClient([jsonResponse(uploadUrlResponse)]);
+    await client.getUploadUrl();
+    expect(calls[0]?.init.headers['x-apikey']).toBe(SECRET);
+    expect(calls[0]?.init.headers.accept).toBe('application/json');
+    expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('maps URL submission to a queued analysis without calling it completed', async () => {
+    const { client, calls } = makeClient([jsonResponse(urlSubmitResponse)]);
+    await expect(client.submitUrl(SUBMITTED_URL)).resolves.toEqual({
+      id: 'analysis-123',
+      status: 'queued',
+      result: null,
+    });
+    expect(calls[0]?.init.method).toBe('POST');
+    expect(calls[0]?.init.body).toBe(`url=${encodeURIComponent(SUBMITTED_URL)}`);
+  });
+
+  it.each([analysisQueued, analysisInProgress])('keeps %s analysis pending', async (fixture) => {
+    const { client } = makeClient([jsonResponse(fixture)]);
+    const analysis = await client.getAnalysis('analysis-123', SUBMITTED_URL);
+    expect(analysis.result).toBeNull();
+    expect(analysis.status).not.toBe('completed');
+  });
+
+  it('maps a completed analysis with domain types only', async () => {
+    const { client } = makeClient([jsonResponse(analysisCompleted)]);
+    const analysis = await client.getAnalysis('analysis-123', SUBMITTED_URL);
+
+    expect(analysis.status).toBe('completed');
+    expect(analysis.result).toMatchObject({
+      verdict: 'malicious',
+      detections: 4,
+      totalEngines: 70,
+      details: { kind: 'url', url: SUBMITTED_URL, finalUrl: 'https://example.com/final' },
+      permalink: `${VT_URL_REPORT_BASE_URL}/urlhash/detection`,
+    });
+    expect(analysis.result?.engines).toHaveLength(2);
+  });
+
+  it('maps a one-time upload URL', async () => {
+    const { client } = makeClient([jsonResponse(uploadUrlResponse)]);
+    await expect(client.getUploadUrl()).resolves.toEqual({
+      uploadUrl: 'https://www.virustotal.com/_ah/upload/one-time-token/',
+    });
+  });
+});
+
+describe('VirusTotalClient error mapping and key safety', () => {
+  const errorCases: Array<[string, FetchResponse, string, ScanProviderError['code']]> = [
+    ['404 file lookup', jsonResponse(fileReportNotFound, 404), 'NotFoundError', 'not_found'],
+    [
+      '400 bad request',
+      jsonResponse(invalidInputResponse, 400),
+      'InvalidInputError',
+      'invalid_input',
+    ],
+    [
+      '429 too many requests',
+      jsonResponse(rateLimitedResponse, 429),
+      'RateLimitedError',
+      'rate_limited',
+    ],
+    [
+      '429 quota exceeded',
+      jsonResponse(quotaExceededResponse, 429),
+      'QuotaExceededError',
+      'quota_exceeded',
+    ],
+    ['500 upstream', jsonResponse(upstreamErrorResponse, 500), 'UpstreamError', 'upstream_error'],
+    ['malformed JSON', brokenJsonResponse(), 'MalformedResponseError', 'malformed_response'],
+    [
+      'missing stats',
+      jsonResponse({ data: { attributes: {}, id: HASH } }),
+      'MalformedResponseError',
+      'malformed_response',
+    ],
+  ];
+
+  it.each(errorCases)(
+    'maps %s to a typed error without leaking the key',
+    async (_label, response, name, code) => {
+      const { client } = makeClient([response]);
+      await expectProviderError(client.getFileReport(HASH), name, code);
+    },
+  );
+
+  it('maps network failures to UpstreamError', async () => {
+    const client = new VirusTotalClient({
+      baseUrl: 'https://vt.test/api/v3',
+      apiKey: SECRET,
+      fetchFn: async () => {
+        throw new Error('socket closed');
+      },
+      timeoutMs: 1_000,
+      hashFn: async () => 'urlhash',
+    });
+    await expectProviderError(client.getFileReport(HASH), 'UpstreamError', 'upstream_error');
+  });
+
+  it('rejects an upload URL that is not http(s)', async () => {
+    const { client } = makeClient([jsonResponse({ data: 'javascript:alert(1)' })]);
+    await expectProviderError(
+      client.getUploadUrl(),
+      'MalformedResponseError',
+      'malformed_response',
+    );
+  });
+});
