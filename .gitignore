@@ -15,7 +15,7 @@ next-env.d.ts
 /coverage
 /playwright-report
 /test-results
-/tmp/screenshots
+/tmp/
 /blob-report
 /playwright/.cache
 

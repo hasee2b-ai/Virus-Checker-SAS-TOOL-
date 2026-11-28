@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     'coverage/**',
     'playwright-report/**',
     'test-results/**',
+    'tmp/**',
     'next-env.d.ts',
     'eslint.config.mjs',
     'postcss.config.mjs',
