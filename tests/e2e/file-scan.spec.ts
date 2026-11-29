@@ -131,9 +131,9 @@ test('unknown file over the upload cap shows the large-file link and never uploa
   await choose(page, Buffer.alloc(UPLOAD_MAX_BYTES + 1), 'big.bin');
 
   await expect(page.getByText(/can't be uploaded here/)).toBeVisible();
-  const link = page.getByRole('link', { name: /Scan a large file on VirusTotal/ }).first();
-  await expect(link).toHaveAttribute('href', 'https://www.virustotal.com/gui/home/upload');
-  await expect(link).toHaveAttribute('target', '_blank');
+  const links = page.locator('a[href="https://www.virustotal.com/gui/home/upload"]');
+  await expect(links).toHaveCount(1);
+  await expect(links.first()).toHaveAttribute('target', '_blank');
   expect(uploads).toHaveLength(0);
 });
 

@@ -13,4 +13,4 @@ export function verdictNote({ verdict, subject }: VerdictNoteParams): string {
   return `Be careful with this ${subject}. The full report has the details.`;
 }
 
-export const faqLinkLabel = 'Read why';
+export const faqLinkLabel = 'How verdicts work';

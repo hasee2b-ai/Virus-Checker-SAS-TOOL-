@@ -23,7 +23,8 @@ export const site: SiteContent = {
     { label: 'How it works', href: '#how-it-works' },
     { label: 'FAQ', href: '#faq' },
   ],
-  scanNote: 'Submitted URLs and files are shared with VirusTotal and its security partners.',
+  scanNote:
+    'Checking a file sends only its SHA-256 fingerprint to VirusTotal. Uploaded files and submitted URLs are shared with VirusTotal and its security partners.',
   attribution: { label: 'Powered by VirusTotal', href: 'https://www.virustotal.com' },
   notAffiliated: 'Not affiliated with VirusTotal.',
   copyright: (year) => `© ${String(year)} Clearscan`,

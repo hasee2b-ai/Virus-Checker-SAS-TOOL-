@@ -66,7 +66,7 @@ export function StatusRegion({ state, onConfirm, onCancel }: StatusRegionProps):
           </>
         ) : state.kind === 'confirm_upload' ? (
           <div>
-            <h2 ref={headingRef} tabIndex={-1} className="text-body font-semibold">
+            <h2 ref={headingRef} tabIndex={-1} className="w-fit text-body font-semibold">
               {scanCopy.confirmTitle(state.name, state.size)}
             </h2>
             <p className="mt-2 max-w-[65ch]">{scanCopy.confirmBody}</p>

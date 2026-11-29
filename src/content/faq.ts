@@ -37,7 +37,7 @@ export const faqItems: readonly FaqItem[] = [
     id: 'data',
     question: 'What happens to what I submit?',
     answer:
-      'Submitted URLs and files are shared with VirusTotal and its security partners. We do not keep your files. Results may be cached briefly on our server.',
+      'A lookup sends only the file’s SHA-256 fingerprint; the file is not sent. If you confirm an upload, the file passes through this site’s server on its way to VirusTotal and is not stored here. Uploaded files and submitted URLs are shared with VirusTotal and its security partners. Results may be cached briefly on our server.',
   },
   {
     id: 'limits',

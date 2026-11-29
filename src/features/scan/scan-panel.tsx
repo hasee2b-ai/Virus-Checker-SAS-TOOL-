@@ -10,6 +10,8 @@ import { ResultsSection } from './results-section';
 import { StatusRegion } from './status-region';
 import { useScan } from './use-scan';
 
+const NOTE_KINDS = new Set(['idle', 'done', 'error', 'busy']);
+
 const BUSY_KINDS = new Set([
   'submitting',
   'hashing',
@@ -45,7 +47,7 @@ export function ScanPanel(): React.JSX.Element {
           disabled={disabled}
           describedBy="scan-file-error"
         />
-        <LargeFileNote />
+        {NOTE_KINDS.has(state.kind) ? <LargeFileNote /> : null}
         <StatusRegion state={state} onConfirm={confirmUpload} onCancel={handleCancel} />
         <p className="mt-4 text-small text-muted">{site.scanNote}</p>
       </Section>

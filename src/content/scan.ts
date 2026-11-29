@@ -6,14 +6,14 @@ export const scanCopy = {
   scanning: 'Scanning. This can take longer when the service is busy.',
   hashing: (name: string): string => `Reading ${name}...`,
   checking: 'Checking VirusTotal for an existing report...',
-  uploading: (name: string): string => `Uploading ${name}...`,
+  uploading: (name: string): string => `Sending ${name} to VirusTotal...`,
   busy: (seconds: number): string =>
     `The service is busy. You can try again in ${String(seconds)} seconds.`,
   busyDone: 'You can try again now.',
   confirmTitle: (name: string, size: number): string =>
     `VirusTotal has no report for ${name} (${formatBytes(size)}).`,
   confirmBody:
-    'To scan it, the file has to be uploaded to VirusTotal, which may share it with its security partners. Don’t upload files that contain private or confidential data.',
+    'To scan it, this site sends the file to VirusTotal, which may share it with its security partners. We don’t store it. Don’t upload files that contain private or confidential data.',
   uploadAction: 'Upload and scan',
   cancel: 'Cancel',
   checkAFile: 'Check a file',

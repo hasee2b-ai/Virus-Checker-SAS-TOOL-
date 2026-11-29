@@ -23,6 +23,18 @@ describe('scan content and constants', () => {
     expect(link.querySelector('.sr-only')).toHaveTextContent('(opens in a new tab)');
   });
 
+  it('states that uploads pass through this site and are not stored', () => {
+    expect(scanCopy.confirmBody).toContain('this site sends the file to VirusTotal');
+    expect(scanCopy.confirmBody).toContain('We don’t store it.');
+    expect(scanCopy.uploading('sample.txt')).toBe('Sending sample.txt to VirusTotal...');
+    const dataFaq = faqItems.find((item) => item.id === 'data');
+    expect(dataFaq?.answer).toContain('passes through this site’s server');
+    expect(dataFaq?.answer).toContain('only the file’s SHA-256 fingerprint');
+    const confirmStep = howItWorksSteps.find((step) => step.id === 'confirm');
+    expect(confirmStep?.body).toContain('passes through this site’s server');
+    expect(confirmStep?.body).toContain('not stored here');
+  });
+
   it('derives every stated limit from the shared constants', () => {
     expect(scanCopy.largeFileNote).toContain(formatBytes(UPLOAD_MAX_BYTES));
     expect(scanCopy.tooLarge('sample.txt')).toContain(formatBytes(UPLOAD_MAX_BYTES));

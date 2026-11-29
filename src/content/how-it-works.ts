@@ -20,7 +20,7 @@ export const howItWorksSteps: readonly HowItWorksStep[] = [
     title: 'You confirm before any upload',
     body: `If VirusTotal has no report and the file is at most ${formatBytes(
       UPLOAD_MAX_BYTES,
-    )}, you can choose to upload it. Submitted files are shared with VirusTotal and its security partners.`,
+    )}, you can choose to upload it. The file passes through this site’s server on its way to VirusTotal and is not stored here. Uploaded files are shared with VirusTotal and its security partners.`,
   },
   {
     id: 'result',

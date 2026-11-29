@@ -40,11 +40,11 @@ export function Section({
               ref={headingRef}
               tabIndex={headingRef ? -1 : undefined}
               id={`${id}-heading`}
-              className={
+              className={`${
                 isHero
                   ? 'text-display font-semibold leading-[1.05] tracking-[-0.03em]'
                   : 'text-h2 font-semibold leading-tight tracking-[-0.01em]'
-              }
+              } ${headingRef ? 'w-fit' : ''}`}
             >
               {heading}
             </Heading>

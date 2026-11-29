@@ -16,7 +16,7 @@ const statuses: ReadonlyArray<readonly [ScanState, string]> = [
   ],
   [
     { kind: 'uploading', name: 'sample.txt', size: 12, sha256: 'a'.repeat(64) },
-    'Uploading sample.txt...',
+    'Sending sample.txt to VirusTotal...',
   ],
   [
     {

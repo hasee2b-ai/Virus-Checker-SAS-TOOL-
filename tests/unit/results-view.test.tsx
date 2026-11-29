@@ -82,7 +82,10 @@ describe('ResultsView', () => {
       expect(screen.getAllByText(label, { exact: true }).length).toBeGreaterThan(0);
       expect(screen.getByText(sentence)).toBeInTheDocument();
       expect(screen.getByText(note, { exact: false })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Read why' })).toHaveAttribute('href', '#faq');
+      expect(screen.getByRole('link', { name: 'How verdicts work' })).toHaveAttribute(
+        'href',
+        '#faq',
+      );
     },
   );
 
