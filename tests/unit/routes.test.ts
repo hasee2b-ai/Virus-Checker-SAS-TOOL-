@@ -174,6 +174,21 @@ describe('API routes: validation', () => {
   });
 });
 
+describe('API routes: analysis id shapes', () => {
+  it.each([
+    'NjY0MjRlOTFjMDIyYTkyNWM0NjU2NWQzYWNlMzFmZmI6MTQ3NTA0ODI3Nw==',
+    'NjY0MjRlOTFjMDIyYTkyNWM0NjU2NWQzYWNlMzFmZmI6MTQ3NTA0ODI3Nw=',
+  ])('round-trips a URL-encoded analysis id', async (id) => {
+    const encoded = encodeURIComponent(id);
+    expect(encoded).toContain('%3D');
+    const response = await getAnalysisRoute(request('/api/analysis'), {
+      params: Promise.resolve({ id: encoded }),
+    });
+    expect(response.status).toBe(200);
+    expect(getAnalysis).toHaveBeenCalledWith(id);
+  });
+});
+
 describe('API routes: throttling and errors', () => {
   it('rate-limits per IP before touching the service', async () => {
     mockedInfra.mockReturnValue({

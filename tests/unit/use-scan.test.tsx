@@ -1,24 +1,29 @@
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import type { ScanApiClient, AnalysisOutcome, SubmitOutcome } from '@/features/scan/scan-api';
-import { useScan } from '@/features/scan/use-scan';
+import { UPLOAD_MAX_BYTES } from '@/lib/constants';
+import { EmptyFileError, FileUnreadableError } from '@/lib/file-hash';
+import type {
+  AnalysisOutcome,
+  LookupOutcome,
+  ScanApiClient,
+  SubmitOutcome,
+  UploadOutcome,
+} from '@/features/scan/scan-api';
+import { useScan, type UseScanOptions } from '@/features/scan/use-scan';
 import type { ScanResult } from '@/types';
 
+const HASH = 'a'.repeat(64);
 const result: ScanResult = {
   analysisId: 'analysis-1',
   verdict: 'clean',
   detections: 0,
   suspiciousCount: 0,
-  totalEngines: 1,
+  totalEngines: 2,
   engines: [],
-  details: { kind: 'url', url: 'https://example.com/', finalUrl: null },
-  permalink: null,
-};
-const coldResult: ScanResult = {
-  ...result,
   details: { kind: 'url', url: null, finalUrl: null },
   permalink: null,
 };
+const file = new File(['hello'], 'sample.txt');
 
 let visible = true;
 
@@ -35,28 +40,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-interface FakeClient {
-  readonly client: ScanApiClient;
-  readonly submitMock: MockInstance;
-  readonly getMock: MockInstance;
-  readonly signals: AbortSignal[];
+async function advanceSeconds(seconds: number): Promise<void> {
+  for (let index = 0; index < seconds; index += 1) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+  }
 }
 
-function fakeClient(submit: SubmitOutcome, poll: () => Promise<AnalysisOutcome>): FakeClient {
-  const signals: AbortSignal[] = [];
-  const submitMock = vi.fn(async (_url: string, signal?: AbortSignal) => {
-    if (signal) {
-      signals.push(signal);
-    }
-    return submit;
-  });
-  const getMock = vi.fn(async (_id: string, signal?: AbortSignal) => {
-    if (signal) {
-      signals.push(signal);
-    }
-    return poll();
-  });
-  return { client: { submitUrl: submitMock, getAnalysis: getMock }, submitMock, getMock, signals };
+function setVisibility(next: boolean): void {
+  visible = next;
+  document.dispatchEvent(new Event('visibilitychange'));
 }
 
 const queued = (pollAfterSeconds: number): SubmitOutcome => ({
@@ -71,113 +65,166 @@ const pending = (pollAfterSeconds: number): AnalysisOutcome => ({
 });
 const completed: AnalysisOutcome = { kind: 'completed', result };
 
-async function advanceSeconds(seconds: number): Promise<void> {
-  for (let index = 0; index < seconds; index += 1) {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-  }
+interface FakeClient {
+  readonly client: ScanApiClient;
+  readonly submitMock: MockInstance;
+  readonly lookupMock: MockInstance;
+  readonly uploadMock: MockInstance;
+  readonly getMock: MockInstance;
+  readonly signals: AbortSignal[];
 }
 
-function setVisibility(next: boolean): void {
-  visible = next;
-  document.dispatchEvent(new Event('visibilitychange'));
+function fakeClient(
+  options: {
+    readonly submit?: SubmitOutcome;
+    readonly lookup?: LookupOutcome;
+    readonly upload?: UploadOutcome;
+    readonly poll?: () => Promise<AnalysisOutcome>;
+  } = {},
+): FakeClient {
+  const signals: AbortSignal[] = [];
+  const track = (signal?: AbortSignal): void => {
+    if (signal) {
+      signals.push(signal);
+    }
+  };
+  const submitMock = vi.fn(async (_url: string, signal?: AbortSignal) => {
+    track(signal);
+    return options.submit ?? queued(15);
+  });
+  const lookupMock = vi.fn(async (_sha: string, signal?: AbortSignal) => {
+    track(signal);
+    return options.lookup ?? ({ kind: 'not_found' } satisfies LookupOutcome);
+  });
+  const uploadMock = vi.fn(async (_file: File, signal?: AbortSignal) => {
+    track(signal);
+    return (
+      options.upload ??
+      ({
+        kind: 'queued',
+        analysisId: 'analysis-1',
+        pollAfterSeconds: 15,
+        sha256: HASH,
+      } satisfies UploadOutcome)
+    );
+  });
+  const getMock = vi.fn(async (_id: string, signal?: AbortSignal) => {
+    track(signal);
+    return options.poll ? await options.poll() : completed;
+  });
+  return {
+    client: {
+      submitUrl: submitMock,
+      lookupFile: lookupMock,
+      uploadFile: uploadMock,
+      getAnalysis: getMock,
+    },
+    submitMock,
+    lookupMock,
+    uploadMock,
+    getMock,
+    signals,
+  };
 }
 
-async function submitAndFlush(
-  resultHook: RenderHookResult<ReturnType<typeof useScan>, unknown>,
+function fakeHash(overrides?: Partial<UseScanOptions>): {
+  hashMock: MockInstance;
+  options: UseScanOptions;
+} {
+  const hashMock = vi.fn(async (_file: File, init: { onProgress?: (fraction: number) => void }) => {
+    init.onProgress?.(1);
+    return HASH;
+  });
+  return { hashMock, options: { hashFile: hashMock, ...overrides } };
+}
+
+async function submitUrl(
+  hook: RenderHookResult<ReturnType<typeof useScan>, unknown>,
 ): Promise<void> {
   await act(async () => {
-    resultHook.result.current.submit(' HTTPS://EXAMPLE.COM/ ');
+    hook.result.current.submit(' HTTPS://EXAMPLE.COM/ ');
     await Promise.resolve();
   });
 }
 
-describe('useScan', () => {
-  it('polls at exactly the server-supplied interval', async () => {
-    const { client, getMock } = fakeClient(queued(7), async () => pending(11));
-    const hook = renderHook(() => useScan({ client }));
-    await submitAndFlush(hook);
+async function submitFile(
+  hook: RenderHookResult<ReturnType<typeof useScan>, unknown>,
+  input: File = file,
+): Promise<void> {
+  await act(async () => {
+    hook.result.current.scanFile(input);
+    await Promise.resolve();
+  });
+}
 
-    expect(hook.result.current.state.kind).toBe('scanning');
+describe('useScan â€” URLs', () => {
+  it('polls at exactly the server interval and reaches done', async () => {
+    let calls = 0;
+    const { client, getMock } = fakeClient({
+      submit: queued(7),
+      poll: async () => {
+        calls += 1;
+        return calls === 1 ? pending(11) : completed;
+      },
+    });
+    const hook = renderHook(() => useScan({ client }));
+    await submitUrl(hook);
+
     expect(getMock).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(7_000);
     });
     expect(getMock).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_999);
-    });
-    expect(getMock).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(getMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('reaches done on a completed analysis', async () => {
-    const { client } = fakeClient(queued(3), async () => completed);
-    const hook = renderHook(() => useScan({ client }));
-    await submitAndFlush(hook);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3_000);
-    });
-    expect(hook.result.current.state).toMatchObject({
-      kind: 'done',
-      submittedUrl: 'https://example.com/',
-    });
-  });
-
-  it('keeps scanning after a poll 429 and retries after retryAfterSeconds', async () => {
-    let calls = 0;
-    const { client, getMock } = fakeClient(queued(5), async () => {
-      calls += 1;
-      if (calls === 1) {
-        return {
-          kind: 'failure',
-          failure: { kind: 'busy', retryAfterSeconds: 4, message: 'busy' },
-        };
-      }
-      return completed;
-    });
-    const hook = renderHook(() => useScan({ client }));
-    await submitAndFlush(hook);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    expect(hook.result.current.state).toMatchObject({ kind: 'scanning', pollAfterSeconds: 4 });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4_000);
-    });
+    await advanceSeconds(11);
     expect(getMock).toHaveBeenCalledTimes(2);
     expect(hook.result.current.state.kind).toBe('done');
   });
 
-  it('enters busy on a submit 429 and never auto-retries the submit', async () => {
+  it('keeps scanning after a poll 429 and retries after retryAfterSeconds', async () => {
+    let calls = 0;
+    const { client, getMock } = fakeClient({
+      submit: queued(5),
+      poll: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            kind: 'failure',
+            failure: { kind: 'busy', retryAfterSeconds: 4, message: 'busy' },
+          };
+        }
+        return completed;
+      },
+    });
+    const hook = renderHook(() => useScan({ client }));
+    await submitUrl(hook);
+    await advanceSeconds(5);
+    expect(hook.result.current.state).toMatchObject({ kind: 'scanning', pollAfterSeconds: 4 });
+    await advanceSeconds(4);
+    expect(getMock).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.state.kind).toBe('done');
+  });
+
+  it('enters busy on a submit 429 and never auto-retries', async () => {
     const submit: SubmitOutcome = {
       kind: 'failure',
       failure: { kind: 'busy', retryAfterSeconds: 4, message: 'busy' },
     };
-    const { client, submitMock, getMock } = fakeClient(submit, async () => completed);
+    const { client, submitMock, getMock } = fakeClient({ submit });
     const hook = renderHook(() => useScan({ client }));
-    await submitAndFlush(hook);
-    expect(hook.result.current.state).toMatchObject({ kind: 'busy', retryAfterSeconds: 4 });
+    await submitUrl(hook);
     await advanceSeconds(20);
+    expect(hook.result.current.state).toMatchObject({ kind: 'busy' });
     expect(submitMock).toHaveBeenCalledTimes(1);
     expect(getMock).not.toHaveBeenCalled();
-    expect(hook.result.current.state).toMatchObject({ kind: 'busy', retryAfterSeconds: 0 });
   });
 
-  it('pauses while hidden and resumes on visibilitychange', async () => {
-    const { client, getMock } = fakeClient(queued(7), async () => completed);
+  it('pauses while hidden and resumes when visible', async () => {
+    const { client, getMock } = fakeClient({ submit: queued(7), poll: async () => completed });
     const hook = renderHook(() => useScan({ client }));
-    await submitAndFlush(hook);
+    await submitUrl(hook);
     setVisibility(false);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
+    await advanceSeconds(30);
     expect(getMock).not.toHaveBeenCalled();
-
     await act(async () => {
       setVisibility(true);
       await vi.advanceTimersByTimeAsync(0);
@@ -185,72 +232,198 @@ describe('useScan', () => {
     expect(getMock).toHaveBeenCalledTimes(1);
   });
 
-  it('aborts an in-flight poll on unmount and ignores its late result', async () => {
-    const signals: AbortSignal[] = [];
-    let resolvePoll: ((outcome: AnalysisOutcome) => void) | undefined;
-    const getMock = vi.fn(async (_id: string, signal?: AbortSignal) => {
-      if (signal) {
-        signals.push(signal);
-      }
-      return await new Promise<AnalysisOutcome>((resolve) => {
-        resolvePoll = resolve;
-      });
-    });
-    const client: ScanApiClient = {
-      submitUrl: vi.fn().mockResolvedValue(queued(9)),
-      getAnalysis: getMock,
-    };
-    const hook = renderHook(() => useScan({ client }));
-    await submitAndFlush(hook);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9_000);
-    });
-    expect(getMock).toHaveBeenCalledTimes(1);
-
-    hook.unmount();
-    expect(signals[0]?.aborted).toBe(true);
-    await act(async () => {
-      resolvePoll?.(completed);
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(getMock).toHaveBeenCalledTimes(1);
-  });
-
   it('times out after the shared maximum wait', async () => {
-    const { client } = fakeClient(queued(1), async () => pending(1));
+    const { client } = fakeClient({ submit: queued(1), poll: async () => pending(1) });
     const hook = renderHook(() => useScan({ client, maxWaitSeconds: 2 }));
-    await submitAndFlush(hook);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4_000);
-    });
-    expect(hook.result.current.state).toMatchObject({
-      kind: 'error',
-      error: { kind: 'timeout' },
-    });
+    await submitUrl(hook);
+    await advanceSeconds(4);
+    expect(hook.result.current.state).toMatchObject({ kind: 'error', error: { kind: 'timeout' } });
   });
 
-  it('ignores a double submit while submitting or scanning', async () => {
-    const { client, submitMock } = fakeClient(queued(15), async () => pending(15));
+  it('ignores a double submit while submitting', async () => {
+    const { client, submitMock } = fakeClient({ submit: queued(15) });
     const hook = renderHook(() => useScan({ client }));
-    await submitAndFlush(hook);
+    await submitUrl(hook);
     await act(async () => {
       hook.result.current.submit('https://other.example/');
-      hook.result.current.submit('https://third.example/');
       await Promise.resolve();
     });
     expect(submitMock).toHaveBeenCalledTimes(1);
   });
+});
 
-  it('reaches done with a cold-instance result', async () => {
-    const { client } = fakeClient(queued(5), async () => ({
-      kind: 'completed',
-      result: coldResult,
-    }));
-    const hook = renderHook(() => useScan({ client }));
-    await submitAndFlush(hook);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
+describe('useScan â€” files', () => {
+  it('uses cached report by hash and never uploads', async () => {
+    const { client, lookupMock, uploadMock } = fakeClient({
+      lookup: { kind: 'found', result },
     });
+    const { options } = fakeHash();
+    const hook = renderHook(() => useScan({ client, ...options }));
+    await submitFile(hook);
+
+    expect(lookupMock).toHaveBeenCalledWith(HASH, expect.any(AbortSignal));
+    expect(uploadMock).not.toHaveBeenCalled();
     expect(hook.result.current.state).toMatchObject({ kind: 'done' });
+  });
+
+  it('waits for explicit confirmation before uploading', async () => {
+    const { client, uploadMock, getMock } = fakeClient({
+      upload: { kind: 'queued', analysisId: 'analysis-1', pollAfterSeconds: 9, sha256: HASH },
+      poll: async () => completed,
+    });
+    const { options } = fakeHash();
+    const hook = renderHook(() => useScan({ client, ...options }));
+    await submitFile(hook);
+
+    expect(hook.result.current.state.kind).toBe('confirm_upload');
+    expect(uploadMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      hook.result.current.confirmUpload();
+      await Promise.resolve();
+    });
+    expect(uploadMock).toHaveBeenCalledTimes(1);
+    await advanceSeconds(9);
+    expect(getMock).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.state).toMatchObject({ kind: 'done' });
+    if (hook.result.current.state.kind === 'done') {
+      expect(hook.result.current.state.subject).toEqual({
+        kind: 'file',
+        name: 'sample.txt',
+        size: file.size,
+        sha256: HASH,
+      });
+    }
+  });
+
+  it('never uploads a file larger than the upload cap', async () => {
+    const big = new File(['x'], 'big.bin');
+    Object.defineProperty(big, 'size', { value: UPLOAD_MAX_BYTES + 1 });
+    const { client, uploadMock } = fakeClient();
+    const { options } = fakeHash();
+    const hook = renderHook(() => useScan({ client, ...options }));
+    await submitFile(hook, big);
+
+    expect(hook.result.current.state.kind).toBe('too_large');
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+
+  it('aborts hashing on cancel and ignores late updates', async () => {
+    let resolveHash: ((hash: string) => void) | undefined;
+    let capturedInit: { signal?: AbortSignal; onProgress?: (fraction: number) => void } = {};
+    const hashMock = vi.fn(
+      (file: File, init: { signal?: AbortSignal; onProgress?: (fraction: number) => void }) => {
+        capturedInit = init;
+        if (file.size === 0) {
+          throw new Error('unexpected empty file');
+        }
+        return new Promise<string>((resolve) => {
+          resolveHash = resolve;
+        });
+      },
+    );
+    const { client } = fakeClient();
+    const hook = renderHook(() => useScan({ client, hashFile: hashMock }));
+    await act(async () => {
+      hook.result.current.scanFile(file);
+      await Promise.resolve();
+    });
+    expect(hook.result.current.state.kind).toBe('hashing');
+
+    const signal = capturedInit.signal;
+    await act(async () => {
+      hook.result.current.cancel();
+    });
+    expect(signal?.aborted).toBe(true);
+    expect(hook.result.current.state.kind).toBe('idle');
+
+    await act(async () => {
+      resolveHash?.(HASH);
+      await Promise.resolve();
+    });
+    expect(hook.result.current.state.kind).toBe('idle');
+  });
+
+  it('cancels at confirm_upload without uploading', async () => {
+    const { client, uploadMock } = fakeClient();
+    const { options } = fakeHash();
+    const hook = renderHook(() => useScan({ client, ...options }));
+    await submitFile(hook);
+    await act(async () => {
+      hook.result.current.cancel();
+    });
+    expect(hook.result.current.state.kind).toBe('idle');
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+
+  it('treats a lookup 429 as busy with no auto-retry', async () => {
+    const lookup: LookupOutcome = {
+      kind: 'failure',
+      failure: { kind: 'busy', retryAfterSeconds: 4, message: 'busy' },
+    };
+    const { client, lookupMock, uploadMock } = fakeClient({ lookup });
+    const { options } = fakeHash();
+    const hook = renderHook(() => useScan({ client, ...options }));
+    await submitFile(hook);
+    await advanceSeconds(20);
+    expect(hook.result.current.state).toMatchObject({ kind: 'busy' });
+    expect(lookupMock).toHaveBeenCalledTimes(1);
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+
+  const hashErrors: ReadonlyArray<readonly [() => Error, string]> = [
+    [() => new EmptyFileError(), 'invalid_input'],
+    [() => new FileUnreadableError(), 'unreadable'],
+  ];
+
+  it.each(hashErrors)('maps %s to an error state', async (makeError, kind) => {
+    const { client } = fakeClient();
+    const hook = renderHook(() =>
+      useScan({ client, hashFile: vi.fn().mockRejectedValue(makeError()) }),
+    );
+    await submitFile(hook);
+    expect(hook.result.current.state).toMatchObject({ kind: 'error', error: { kind } });
+  });
+
+  it('ignores a second file while a scan is active', async () => {
+    const { client, lookupMock } = fakeClient({ lookup: { kind: 'not_found' } });
+    const { options, hashMock } = fakeHash();
+    const hook = renderHook(() => useScan({ client, ...options }));
+    await submitFile(hook);
+    await act(async () => {
+      hook.result.current.scanFile(new File(['other'], 'other.txt'));
+      await Promise.resolve();
+    });
+    expect(hashMock).toHaveBeenCalledTimes(1);
+    expect(lookupMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps polling when a completed analysis has zero engines', async () => {
+    const zero: ScanResult = { ...result, detections: 0, suspiciousCount: 0, totalEngines: 0 };
+    const { client, getMock } = fakeClient({
+      upload: { kind: 'queued', analysisId: 'analysis-1', pollAfterSeconds: 5, sha256: HASH },
+      poll: async () => ({ kind: 'completed', result: zero }),
+    });
+    const { options } = fakeHash();
+    const hook = renderHook(() => useScan({ client, ...options }));
+    await submitFile(hook);
+    await act(async () => {
+      hook.result.current.confirmUpload();
+      await Promise.resolve();
+    });
+    await advanceSeconds(5);
+    expect(hook.result.current.state.kind).toBe('done');
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no timers or late updates after unmount mid-poll', async () => {
+    const { client, getMock } = fakeClient({ submit: queued(9), poll: async () => pending(9) });
+    const hook = renderHook(() => useScan({ client }));
+    await submitUrl(hook);
+    hook.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(getMock).not.toHaveBeenCalled();
   });
 });

@@ -40,6 +40,21 @@ describe('layer boundaries', () => {
     }
   });
 
+  it('keeps lib and features free of server and Node-only imports', () => {
+    const clientFiles = [
+      ...listFiles(path.join(sourceRoot, 'lib')),
+      ...listFiles(path.join(sourceRoot, 'features')),
+    ].filter((file) => /\.(ts|tsx)$/.test(file));
+    expect(clientFiles.length).toBeGreaterThan(0);
+
+    for (const file of clientFiles) {
+      const source = fs.readFileSync(file, 'utf8');
+      expect(source, file).not.toMatch(/from ['"]@\/server\//);
+      expect(source, file).not.toMatch(/from ['"]node:/);
+      expect(source, file).not.toMatch(/from ['"]server-only['"]/);
+    }
+  });
+
   it('keeps the service independent of the concrete VT client', () => {
     const service = fs.readFileSync(
       path.join(sourceRoot, 'server', 'services', 'scan-service.ts'),

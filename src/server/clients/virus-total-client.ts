@@ -5,10 +5,9 @@ import type {
   EngineResult,
   FileDetails,
   ScanResult,
-  UploadTicket,
   UrlDetails,
 } from '@/types';
-import { VT_REPORT_BASE_URL, VT_URL_REPORT_BASE_URL } from '@/lib/constants';
+import { UPLOAD_TIMEOUT_MS, VT_REPORT_BASE_URL, VT_URL_REPORT_BASE_URL } from '@/lib/constants';
 import {
   isAnalysisStatus,
   isEngineCategory,
@@ -31,7 +30,7 @@ import { countTotalEngines, deriveVerdict, type ScanStats } from './verdict';
 export interface FetchInit {
   readonly method: 'GET' | 'POST';
   readonly headers: Readonly<Record<string, string>>;
-  readonly body?: string;
+  readonly body?: string | FormData;
   readonly signal: AbortSignal;
 }
 
@@ -48,6 +47,7 @@ export interface VirusTotalClientOptions {
   readonly apiKey: string;
   readonly fetchFn: FetchLike;
   readonly timeoutMs: number;
+  readonly uploadTimeoutMs?: number;
   readonly hashFn: (value: string) => Promise<string>;
 }
 
@@ -112,6 +112,25 @@ function readEngines(value: unknown): EngineResult[] {
  * VT documents URL analysis IDs as `u-<sha256 of canonicalized URL>-<timestamp>`.
  * The hash gives a correct report link even on a cold instance with no URL context.
  */
+/** VT file analyses may carry meta.file_info (size and hashes), when available. */
+function readFileInfo(raw: unknown): FileDetails | undefined {
+  const meta = readRecord(readRecord(raw)?.meta);
+  const info = readRecord(meta?.file_info);
+  const sha256 = readString(info?.sha256);
+  if (!sha256 || !/^[a-fA-F0-9]{64}$/.test(sha256)) {
+    return undefined;
+  }
+  return {
+    kind: 'file',
+    name: 'file',
+    size: isNonNegativeInteger(info?.size) ? info.size : 0,
+    mimeType: 'unknown',
+    sha256: sha256.toLowerCase(),
+    sha1: readString(info?.sha1) ?? null,
+    md5: readString(info?.md5) ?? null,
+  };
+}
+
 export function urlReportPermalink(analysisId: string): string | null {
   const match = /^u-([a-fA-F0-9]{64})-\d+$/.exec(analysisId);
   const hash = match?.[1];
@@ -127,6 +146,7 @@ export class VirusTotalClient implements ScanProvider {
   private readonly apiKey: string;
   private readonly fetchFn: FetchLike;
   private readonly timeoutMs: number;
+  private readonly uploadTimeoutMs: number;
   private readonly hashFn: (value: string) => Promise<string>;
 
   constructor(options: VirusTotalClientOptions) {
@@ -134,6 +154,7 @@ export class VirusTotalClient implements ScanProvider {
     this.apiKey = options.apiKey;
     this.fetchFn = options.fetchFn;
     this.timeoutMs = options.timeoutMs;
+    this.uploadTimeoutMs = options.uploadTimeoutMs ?? UPLOAD_TIMEOUT_MS;
     this.hashFn = options.hashFn;
   }
 
@@ -157,17 +178,32 @@ export class VirusTotalClient implements ScanProvider {
     return this.mapAnalysis(raw, id, submittedUrl);
   }
 
-  async getUploadUrl(): Promise<UploadTicket> {
-    const raw = await this.requestJson('/files/upload_url', 'GET');
-    const data = readRecord(raw)?.data;
-    const uploadUrl = readString(data);
-    if (!uploadUrl || !/^https?:\/\//.test(uploadUrl)) {
-      throw new MalformedResponseError('data');
+  async submitFile(input: {
+    readonly fileName: string;
+    readonly bytes: Uint8Array;
+  }): Promise<{ readonly analysisId: string }> {
+    const buffer = new ArrayBuffer(input.bytes.byteLength);
+    new Uint8Array(buffer).set(input.bytes);
+    const form = new FormData();
+    form.append('file', new Blob([buffer], { type: 'application/octet-stream' }), input.fileName);
+    const raw = await this.requestJson('/files', 'POST', form, this.uploadTimeoutMs);
+    const data = requireRecord(readRecord(raw)?.data, 'data');
+    if (data.type !== 'analysis') {
+      throw new MalformedResponseError('data.type');
     }
-    return { uploadUrl };
+    const id = readString(data.id);
+    if (!id) {
+      throw new MalformedResponseError('data.id');
+    }
+    return { analysisId: id };
   }
 
-  private async requestJson(path: string, method: 'GET' | 'POST', body?: string): Promise<unknown> {
+  private async requestJson(
+    path: string,
+    method: 'GET' | 'POST',
+    body?: string | FormData,
+    timeoutMs = this.timeoutMs,
+  ): Promise<unknown> {
     let response: FetchResponse;
     try {
       response = await this.fetchFn(`${this.baseUrl}${path}`, {
@@ -175,10 +211,12 @@ export class VirusTotalClient implements ScanProvider {
         headers: {
           accept: 'application/json',
           'x-apikey': this.apiKey,
-          ...(method === 'POST' ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+          ...(typeof body === 'string'
+            ? { 'content-type': 'application/x-www-form-urlencoded' }
+            : {}),
         },
         ...(body === undefined ? {} : { body }),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw new UpstreamError();
@@ -236,7 +274,8 @@ export class VirusTotalClient implements ScanProvider {
     }
     const verdict = deriveVerdict('completed', stats);
     if (verdict === 'pending') {
-      throw new MalformedResponseError('data.attributes.last_analysis_stats');
+      // A file report with no engines checked is not a usable report.
+      throw new NotFoundError();
     }
 
     const name = readString(attributes['meaningful_name']) ?? readString(attributes.name) ?? sha256;
@@ -289,19 +328,32 @@ export class VirusTotalClient implements ScanProvider {
     }
     const verdict = deriveVerdict(status, stats);
     if (verdict === 'pending') {
-      throw new MalformedResponseError('data.attributes.stats');
+      // Completed with zero engines: keep polling instead of inventing a verdict.
+      return { id: analysisId, status: 'in-progress', result: null };
     }
 
-    const url = submittedUrl ?? readString(attributes.url) ?? null;
-    const details: UrlDetails = {
-      kind: 'url',
-      url,
-      finalUrl:
-        readString(attributes['last_final_url']) ?? readString(attributes['final_url']) ?? null,
-    };
-    const permalink =
-      urlReportPermalink(analysisId) ??
-      (url ? `${VT_URL_REPORT_BASE_URL}/${await this.hashFn(url)}/detection` : null);
+    const fileInfo = readFileInfo(raw);
+    let details: FileDetails | UrlDetails;
+    let permalink: string | null;
+    if (fileInfo) {
+      details = {
+        ...fileInfo,
+        name: readString(attributes.meaningful_name) ?? fileInfo.name,
+        mimeType: readString(attributes.type_description) ?? fileInfo.mimeType,
+      };
+      permalink = `${VT_REPORT_BASE_URL}/${fileInfo.sha256}/detection`;
+    } else {
+      const url = submittedUrl ?? readString(attributes.url) ?? null;
+      details = {
+        kind: 'url',
+        url,
+        finalUrl:
+          readString(attributes['last_final_url']) ?? readString(attributes['final_url']) ?? null,
+      };
+      permalink =
+        urlReportPermalink(analysisId) ??
+        (url ? `${VT_URL_REPORT_BASE_URL}/${await this.hashFn(url)}/detection` : null);
+    }
 
     return {
       id: analysisId,

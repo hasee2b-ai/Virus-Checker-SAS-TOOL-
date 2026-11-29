@@ -17,7 +17,12 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       return limited;
     }
 
-    const id = (await context.params).id.trim();
+    let id: string;
+    try {
+      id = decodeURIComponent((await context.params).id).trim();
+    } catch {
+      return badRequest('Invalid analysis id.');
+    }
     if (!isAnalysisId(id)) {
       return badRequest('Invalid analysis id.');
     }

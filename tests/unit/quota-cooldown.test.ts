@@ -31,7 +31,7 @@ function makeProvider(error: Error): ScanProvider {
     getFileReport: vi.fn().mockRejectedValueOnce(error).mockResolvedValue(result),
     submitUrl: vi.fn(),
     getAnalysis: vi.fn(),
-    getUploadUrl: vi.fn(),
+    submitFile: vi.fn(),
   };
 }
 

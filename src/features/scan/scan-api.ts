@@ -3,6 +3,8 @@ import {
   isAnalysisCompletedResponse,
   isAnalysisPendingResponse,
   isApiErrorBody,
+  isFileLookupResponse,
+  isUploadQueuedResponse,
   isUrlQueuedResponse,
   isUrlResultResponse,
 } from '@/lib/type-guards';
@@ -13,6 +15,7 @@ export type ApiFailure =
   | { readonly kind: 'invalid_input'; readonly message: string }
   | { readonly kind: 'busy'; readonly retryAfterSeconds: number; readonly message: string }
   | { readonly kind: 'unavailable'; readonly message: string }
+  | { readonly kind: 'too_large'; readonly message: string }
   | { readonly kind: 'unknown'; readonly message: string };
 
 export type SubmitOutcome =
@@ -25,8 +28,24 @@ export type AnalysisOutcome =
   | { readonly kind: 'completed'; readonly result: ScanResult }
   | { readonly kind: 'failure'; readonly failure: ApiFailure };
 
+export type LookupOutcome =
+  | { readonly kind: 'found'; readonly result: ScanResult }
+  | { readonly kind: 'not_found' }
+  | { readonly kind: 'failure'; readonly failure: ApiFailure };
+
+export type UploadOutcome =
+  | {
+      readonly kind: 'queued';
+      readonly analysisId: string;
+      readonly pollAfterSeconds: number;
+      readonly sha256: string;
+    }
+  | { readonly kind: 'failure'; readonly failure: ApiFailure };
+
 export interface ScanApiClient {
   submitUrl(url: string, signal?: AbortSignal): Promise<SubmitOutcome>;
+  lookupFile(sha256: string, signal?: AbortSignal): Promise<LookupOutcome>;
+  uploadFile(file: File, signal?: AbortSignal): Promise<UploadOutcome>;
   getAnalysis(id: string, signal?: AbortSignal): Promise<AnalysisOutcome>;
 }
 
@@ -37,6 +56,7 @@ const MESSAGES = {
   busy: 'The service is busy. Please try again shortly.',
   unavailable: 'The scan service is unavailable. Please try again later.',
   unknown: 'Something went wrong. Please try again.',
+  tooLarge: 'This file is too large to upload here. The limit is 4 MB.',
 } as const;
 
 function readRetryAfter(response: Response, body: unknown): number {
@@ -59,7 +79,13 @@ function failureFor(response: Response, body: unknown): ApiFailure {
   if (response.status === 400) {
     return { kind: 'invalid_input', message: MESSAGES.invalid };
   }
-  if (response.status >= 502 || response.status === 503) {
+  if (response.status === 413) {
+    return { kind: 'too_large', message: MESSAGES.tooLarge };
+  }
+  if (response.status === 411 || response.status === 415) {
+    return { kind: 'unknown', message: MESSAGES.unknown };
+  }
+  if (response.status >= 500) {
     return { kind: 'unavailable', message: MESSAGES.unavailable };
   }
   if (isApiErrorBody(body) && body.error.code === 'service_unavailable') {
@@ -116,6 +142,53 @@ export function createFetchScanApi(fetchFn: FetchFn = fetch): ScanApiClient {
           kind: 'queued',
           analysisId: body.analysisId,
           pollAfterSeconds: body.pollAfterSeconds,
+        };
+      }
+      return { kind: 'failure', failure: { kind: 'unknown', message: MESSAGES.unknown } };
+    },
+
+    async lookupFile(sha256, signal): Promise<LookupOutcome> {
+      const result = await request(`${API_ROUTES.files}/${encodeURIComponent(sha256)}`, {
+        method: 'GET',
+        signal,
+      });
+      if ('kind' in result) {
+        return { kind: 'failure', failure: result };
+      }
+      const { response, body } = result;
+      if (response.status === 404 && isApiErrorBody(body) && body.error.code === 'not_found') {
+        return { kind: 'not_found' };
+      }
+      if (!response.ok) {
+        return { kind: 'failure', failure: failureFor(response, body) };
+      }
+      if (isFileLookupResponse(body)) {
+        return { kind: 'found', result: body.result };
+      }
+      return { kind: 'failure', failure: { kind: 'unknown', message: MESSAGES.unknown } };
+    },
+
+    async uploadFile(file, signal): Promise<UploadOutcome> {
+      const form = new FormData();
+      form.append('file', file);
+      const result = await request(API_ROUTES.files, {
+        method: 'POST',
+        body: form,
+        signal,
+      });
+      if ('kind' in result) {
+        return { kind: 'failure', failure: result };
+      }
+      const { response, body } = result;
+      if (!response.ok) {
+        return { kind: 'failure', failure: failureFor(response, body) };
+      }
+      if (isUploadQueuedResponse(body)) {
+        return {
+          kind: 'queued',
+          analysisId: body.analysisId,
+          pollAfterSeconds: body.pollAfterSeconds,
+          sha256: body.sha256,
         };
       }
       return { kind: 'failure', failure: { kind: 'unknown', message: MESSAGES.unknown } };

@@ -97,8 +97,9 @@ export const analysisCompletedNoContext: unknown = {
   },
 };
 
-export const uploadUrlResponse: unknown = {
-  data: 'https://www.virustotal.com/_ah/upload/one-time-token/',
+/** Documented POST /files response: analysis descriptor with a base64-like id. */
+export const fileSubmitResponse: unknown = {
+  data: { type: 'analysis', id: 'file-analysis-123' },
 };
 
 export const rateLimitedResponse: unknown = {

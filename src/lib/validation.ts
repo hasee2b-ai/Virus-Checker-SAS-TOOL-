@@ -28,12 +28,15 @@ export function normalizeUrl(value: string): string | null {
   }
 }
 
-/** Documented VT analysis IDs are base64-like; allow a generous fixed upper bound. */
+/** URL ids look like `u-<sha256>-<timestamp>`; file ids are base64-like, often ending `=`/`==`. */
+const URL_ANALYSIS_ID = /^u-[a-f0-9]{64}-\d{1,12}$/;
+const FILE_ANALYSIS_ID = /^[A-Za-z0-9+/_.-]{8,254}={0,2}$/;
+
 export function isAnalysisId(value: string): boolean {
   return (
     value.length >= 8 &&
     value.length <= LIMITS.maxAnalysisIdLength &&
-    /^[A-Za-z0-9_=+/-]+$/.test(value)
+    (URL_ANALYSIS_ID.test(value) || FILE_ANALYSIS_ID.test(value))
   );
 }
 

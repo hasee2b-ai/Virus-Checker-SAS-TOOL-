@@ -1,10 +1,12 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { createCoalescer } from '@/lib/coalesce';
 import { sha256Hex } from '@/lib/hash';
 import {
   CACHE_MAX_ENTRIES,
   RATE_LIMIT_MAX_KEYS,
   RATE_LIMITS,
+  UPLOAD_TIMEOUT_MS,
   VT_API_BASE_URL,
   VT_QUOTA,
   VT_REQUEST_TIMEOUT_MS,
@@ -26,6 +28,7 @@ export interface IpLimiters {
   readonly submit: RateLimiter;
   readonly lookup: RateLimiter;
   readonly poll: RateLimiter;
+  readonly upload: RateLimiter;
 }
 
 export interface ServerInfrastructure {
@@ -92,6 +95,7 @@ export function createServerInfrastructure(
     apiKey: overrides.apiKey ?? getServerEnv().VT_API_KEY,
     fetchFn: overrides.fetchFn ?? fetch,
     timeoutMs: VT_REQUEST_TIMEOUT_MS,
+    uploadTimeoutMs: UPLOAD_TIMEOUT_MS,
     hashFn: sha256Hex,
   });
   const scanProvider = new QuotaGuardedScanProvider({
@@ -104,12 +108,14 @@ export function createServerInfrastructure(
     submit: createIpLimiter(now, RATE_LIMITS.submit.maxRequests),
     lookup: createIpLimiter(now, RATE_LIMITS.lookup.maxRequests),
     poll: createIpLimiter(now, RATE_LIMITS.poll.maxRequests),
+    upload: createIpLimiter(now, RATE_LIMITS.upload.maxRequests),
   };
   const scanService = new ScanService({
     provider: scanProvider,
     cache,
     clock,
     coalescer: createCoalescer(),
+    hashFn: async (bytes) => createHash('sha256').update(bytes).digest('hex'),
   });
 
   return Object.freeze({

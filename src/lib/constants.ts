@@ -10,9 +10,19 @@ export const LIMITS = {
   maxAnalysisIdLength: 256,
   /** VirusTotal's inline upload endpoint accepts files up to 32 MB. */
   maxFileBytes: 32 * 1024 * 1024,
-  /** Vercel serverless functions cap request bodies at ~4.5 MB; keep headroom. */
-  inlineUploadMaxBytes: 4 * 1024 * 1024,
 } as const;
+
+/** Vercel serverless bodies cap at ~4.5 MB; all uploads go through our backend. */
+export const UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
+/** Chunked browser hashing never loads a whole file into memory. */
+export const HASH_CHUNK_BYTES = 4 * 1024 * 1024;
+export const HASH_MAX_BYTES = 1024 * 1024 * 1024;
+export const UPLOAD_BODY_OVERHEAD_BYTES = 64 * 1024;
+export const UPLOAD_TIMEOUT_MS = 15_000;
+export const UPLOAD_DEDUPE_TTL_SECONDS = 10 * 60;
+export const FILE_NAME_MAX_LENGTH = 120;
+/** Vercel Hobby allows at most 300s; 60s comfortably covers the upstream timeout. */
+export const UPLOAD_ROUTE_MAX_DURATION_SECONDS = 60;
 
 /** One upstream poll per analysis per this interval; the server enforces pacing. */
 export const MIN_POLL_INTERVAL_SECONDS = 15;
@@ -25,13 +35,13 @@ export const CACHE_TTL_SECONDS = {
   /** Pending polls are served from cache for exactly the poll interval. */
   analysisPending: MIN_POLL_INTERVAL_SECONDS,
   analysisResult: 60 * 60,
-  uploadTicket: 5 * 60,
 } as const;
 
 export const RATE_LIMITS = {
   submit: { windowMs: 60_000, maxRequests: 3 },
   lookup: { windowMs: 60_000, maxRequests: 10 },
   poll: { windowMs: 60_000, maxRequests: 20 },
+  upload: { windowMs: 60_000, maxRequests: 2 },
 } as const;
 
 /** Overall client-side deadline for one URL scan before showing a timeout error. */
@@ -49,11 +59,10 @@ export const API_ROUTES = {
   scanFile: '/api/files',
   scanUrl: '/api/urls',
   analysis: '/api/analysis',
-  uploadUrl: '/api/upload-url',
+  files: '/api/files',
 } as const;
 
 export const VT_API_BASE_URL = 'https://www.virustotal.com/api/v3';
-export const VT_UPLOAD_URL_PATH = '/files/upload_url';
 export const VT_REPORT_BASE_URL = 'https://www.virustotal.com/gui/file';
 export const VT_URL_REPORT_BASE_URL = 'https://www.virustotal.com/gui/url';
 

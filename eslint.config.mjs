@@ -52,9 +52,13 @@ const eslintConfig = defineConfig([
     files: [
       'src/server/cache/in-memory-cache-store.ts',
       'src/server/rate-limit/in-memory-rate-limiter.ts',
+      'src/server/container.ts',
       'tests/helpers/fetch.ts',
       'tests/unit/cache-read.test.ts',
       'tests/unit/cold-cache.test.ts',
+      'tests/unit/file-upload-service.test.ts',
+      'tests/unit/scan-service.test.ts',
+      'tests/unit/zero-engines.test.ts',
       'tests/unit/virus-total-client.test.ts',
       'tests/unit/use-scan.test.tsx',
     ],

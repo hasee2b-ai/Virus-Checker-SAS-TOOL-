@@ -28,6 +28,7 @@ function makeColdService(responses: readonly FetchResponse[]) {
     cache: new InMemoryCacheStore({ now: () => 0, maxEntries: 100 }),
     clock: { nowMs: () => 0 },
     coalescer: createCoalescer(),
+    hashFn: async () => 'a'.repeat(64),
   });
   return { service, calls };
 }

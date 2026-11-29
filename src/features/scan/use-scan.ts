@@ -2,33 +2,55 @@
 
 import { useEffect, useReducer, useRef } from 'react';
 import { MAX_SCAN_WAIT_SECONDS } from '@/lib/constants';
+import {
+  EmptyFileError,
+  FileTooBigToHashError,
+  FileUnreadableError,
+  hashFile as browserHashFile,
+  type HashFileOptions,
+} from '@/lib/file-hash';
 import { normalizeScanUrl } from '@/lib/url';
 import { createFetchScanApi, toScanErrorKind, type ScanApiClient } from './scan-api';
 import { scanReducer, type ScanState } from './scan-machine';
 
+type HashFn = (file: File, options: HashFileOptions) => Promise<string>;
+
 export interface UseScanOptions {
   readonly client?: ScanApiClient;
+  readonly hashFile?: HashFn;
   readonly maxWaitSeconds?: number;
 }
 
 export interface UseScanResult {
   readonly state: ScanState;
   readonly submit: (url: string) => void;
+  readonly scanFile: (file: File) => void;
+  readonly confirmUpload: () => void;
+  readonly cancel: () => void;
   readonly reset: () => void;
 }
 
 interface PendingPoll {
   readonly analysisId: string;
-  readonly submittedUrl: string;
 }
 
-/** Orchestrates the reducer and the API client. The server controls pacing. */
+const ACTIVE_KINDS: ReadonlyArray<ScanState['kind']> = [
+  'submitting',
+  'hashing',
+  'checking',
+  'confirm_upload',
+  'uploading',
+  'scanning',
+];
+
+/** Orchestrates the reducer and injected APIs. The server controls poll pacing. */
 export function useScan(options: UseScanOptions = {}): UseScanResult {
   const [state, dispatch] = useReducer(scanReducer, { kind: 'idle' });
   const stateRef = useRef<ScanState>(state);
   stateRef.current = state;
 
   const clientRef = useRef<ScanApiClient>(options.client ?? createFetchScanApi());
+  const hashRef = useRef<HashFn>(options.hashFile ?? browserHashFile);
   const maxWaitSeconds = options.maxWaitSeconds ?? MAX_SCAN_WAIT_SECONDS;
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -37,6 +59,11 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
   const mountedRef = useRef(false);
   const hiddenRef = useRef(false);
   const pendingPollRef = useRef<PendingPoll | null>(null);
+  const fileRef = useRef<File | null>(null);
+
+  function isStale(run: number): boolean {
+    return !mountedRef.current || run !== runRef.current;
+  }
 
   function clearTimer(): void {
     if (timerRef.current !== null) {
@@ -45,12 +72,27 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     }
   }
 
-  function cancel(): void {
+  function newController(): AbortController {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    return controller;
+  }
+
+  function cancelAll(): void {
     runRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
     clearTimer();
     pendingPollRef.current = null;
+    fileRef.current = null;
+  }
+
+  function startDeadline(): void {
+    deadlineRef.current = Date.now() + maxWaitSeconds * 1000;
+  }
+
+  function isActive(): boolean {
+    return ACTIVE_KINDS.includes(stateRef.current.kind);
   }
 
   function schedulePoll(pending: PendingPoll, delaySeconds: number): void {
@@ -77,10 +119,9 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
       return;
     }
 
-    const controller = new AbortController();
-    abortRef.current = controller;
+    const controller = newController();
     const outcome = await clientRef.current.getAnalysis(pending.analysisId, controller.signal);
-    if (!mountedRef.current || run !== runRef.current) {
+    if (isStale(run)) {
       return;
     }
     abortRef.current = null;
@@ -114,7 +155,7 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
   }
 
   function submit(rawUrl: string): void {
-    if (stateRef.current.kind === 'submitting' || stateRef.current.kind === 'scanning') {
+    if (isActive()) {
       return;
     }
     const url = normalizeScanUrl(rawUrl);
@@ -127,40 +168,37 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
       return;
     }
 
-    cancel();
+    cancelAll();
     const run = runRef.current;
-    deadlineRef.current = Date.now() + maxWaitSeconds * 1000;
-    dispatch({ type: 'SUBMIT' });
+    dispatch({ type: 'SUBMIT_URL', url });
 
-    const controller = new AbortController();
-    abortRef.current = controller;
+    const controller = newController();
     void clientRef.current.submitUrl(url, controller.signal).then((outcome) => {
-      if (!mountedRef.current || run !== runRef.current) {
+      if (isStale(run)) {
         return;
       }
       abortRef.current = null;
 
       if (outcome.kind === 'result') {
-        dispatch({ type: 'RESULT', result: outcome.result, submittedUrl: url });
+        dispatch({ type: 'RESULT', result: outcome.result, subject: { kind: 'url', url } });
         return;
       }
       if (outcome.kind === 'queued') {
-        const pending = { analysisId: outcome.analysisId, submittedUrl: url };
+        startDeadline();
+        const pending = { analysisId: outcome.analysisId };
         dispatch({
           type: 'QUEUED',
           analysisId: outcome.analysisId,
-          submittedUrl: url,
+          subject: { kind: 'url', url },
           pollAfterSeconds: outcome.pollAfterSeconds,
         });
         schedulePoll(pending, outcome.pollAfterSeconds);
         return;
       }
-
       if (outcome.failure.kind === 'busy') {
         dispatch({
           type: 'SUBMIT_BUSY',
           retryAfterSeconds: outcome.failure.retryAfterSeconds,
-          submittedUrl: url,
         });
       } else {
         dispatch({
@@ -172,8 +210,142 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     });
   }
 
+  function scanFile(file: File): void {
+    if (isActive()) {
+      return;
+    }
+    cancelAll();
+    const run = runRef.current;
+    fileRef.current = file;
+    dispatch({ type: 'SUBMIT_FILE', file, name: file.name, size: file.size });
+
+    const controller = newController();
+    void (async () => {
+      try {
+        const sha256 = await hashRef.current(file, {
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (mountedRef.current && run === runRef.current) {
+              dispatch({ type: 'HASH_PROGRESS', progress });
+            }
+          },
+        });
+        if (isStale(run)) {
+          return;
+        }
+        dispatch({ type: 'HASHED', sha256 });
+
+        const lookup = await clientRef.current.lookupFile(sha256, controller.signal);
+        if (isStale(run)) {
+          return;
+        }
+        abortRef.current = null;
+
+        if (lookup.kind === 'found') {
+          fileRef.current = null;
+          dispatch({ type: 'LOOKUP_FOUND', result: lookup.result });
+          return;
+        }
+        if (lookup.kind === 'not_found') {
+          dispatch({ type: 'LOOKUP_NOT_FOUND', file });
+          return;
+        }
+        if (lookup.failure.kind === 'busy') {
+          fileRef.current = null;
+          dispatch({
+            type: 'LOOKUP_BUSY',
+            retryAfterSeconds: lookup.failure.retryAfterSeconds,
+          });
+        } else {
+          fileRef.current = null;
+          dispatch({
+            type: 'FAIL',
+            errorKind: toScanErrorKind(lookup.failure),
+            message: lookup.failure.message,
+          });
+        }
+      } catch (error: unknown) {
+        if (isStale(run)) {
+          return;
+        }
+        fileRef.current = null;
+        if (error instanceof EmptyFileError || error instanceof FileTooBigToHashError) {
+          dispatch({
+            type: 'FAIL',
+            errorKind: 'invalid_input',
+            message: 'Please check what you submitted and try again.',
+          });
+        } else if (error instanceof FileUnreadableError) {
+          dispatch({
+            type: 'FAIL',
+            errorKind: 'unreadable',
+            message: 'The file could not be read.',
+          });
+        } else if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          dispatch({
+            type: 'FAIL',
+            errorKind: 'unknown',
+            message: 'Something went wrong. Please try again.',
+          });
+        }
+      }
+    })();
+  }
+
+  function confirmUpload(): void {
+    const currentFile = fileRef.current;
+    if (stateRef.current.kind !== 'confirm_upload' || currentFile === null) {
+      return;
+    }
+    const file = currentFile;
+    const run = runRef.current;
+    dispatch({ type: 'CONFIRM' });
+    const controller = newController();
+
+    void clientRef.current.uploadFile(file, controller.signal).then((outcome) => {
+      if (isStale(run)) {
+        return;
+      }
+      abortRef.current = null;
+      fileRef.current = null;
+
+      if (outcome.kind === 'queued') {
+        startDeadline();
+        dispatch({
+          type: 'UPLOAD_QUEUED',
+          analysisId: outcome.analysisId,
+          pollAfterSeconds: outcome.pollAfterSeconds,
+        });
+        schedulePoll({ analysisId: outcome.analysisId }, outcome.pollAfterSeconds);
+        return;
+      }
+      if (outcome.failure.kind === 'busy') {
+        dispatch({
+          type: 'UPLOAD_BUSY',
+          retryAfterSeconds: outcome.failure.retryAfterSeconds,
+        });
+      } else if (outcome.failure.kind === 'too_large') {
+        dispatch({ type: 'TOO_LARGE' });
+      } else {
+        dispatch({
+          type: 'FAIL',
+          errorKind: toScanErrorKind(outcome.failure),
+          message: outcome.failure.message,
+        });
+      }
+    });
+  }
+
+  function cancel(): void {
+    if (stateRef.current.kind !== 'hashing' && stateRef.current.kind !== 'confirm_upload') {
+      return;
+    }
+    cancelAll();
+    dispatch({ type: 'CANCEL' });
+  }
+
   function reset(): void {
-    cancel();
+    cancelAll();
     dispatch({ type: 'RESET' });
   }
 
@@ -191,7 +363,7 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     return () => {
       mountedRef.current = false;
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      cancel();
+      cancelAll();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -209,5 +381,5 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     };
   }, [busyRemaining]);
 
-  return { state, submit, reset };
+  return { state, submit, scanFile, confirmUpload, cancel, reset };
 }

@@ -30,7 +30,10 @@ export function ScanPanel(): React.JSX.Element {
         <p className="mt-4 text-small text-muted">{site.scanNote}</p>
       </Section>
       {state.kind === 'done' ? (
-        <ResultsSection result={state.result} submittedUrl={state.submittedUrl} />
+        <ResultsSection
+          result={state.result}
+          submittedUrl={state.subject.kind === 'url' ? state.subject.url : state.subject.name}
+        />
       ) : null}
     </>
   );

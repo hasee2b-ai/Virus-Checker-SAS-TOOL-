@@ -10,7 +10,8 @@ export type ScanErrorCode =
   | 'upstream_error'
   | 'malformed_response'
   | 'server_unconfigured'
-  | 'authentication_failed';
+  | 'authentication_failed'
+  | 'file_too_large';
 
 export interface ProviderErrorOptions {
   readonly retryAfterSeconds?: number;
@@ -95,6 +96,13 @@ export class AuthenticationError extends ScanProviderError {
   constructor(upstreamStatus: 401 | 403) {
     super('authentication_failed', 'Scanning is temporarily unavailable.', { upstreamStatus });
     this.name = 'AuthenticationError';
+  }
+}
+
+export class FileTooLargeError extends ScanProviderError {
+  constructor() {
+    super('file_too_large', 'This file is too large to upload here. The limit is 4 MB.');
+    this.name = 'FileTooLargeError';
   }
 }
 

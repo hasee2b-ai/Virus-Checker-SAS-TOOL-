@@ -53,12 +53,24 @@ describe('isAnalysisId', () => {
     expect(isAnalysisId('NjY0MjRlOTFjMDIyYTkyNWM0NjU2NWQzYWNlMzFmZmI6MTQ3NTA0ODI3Nw==')).toBe(true);
   });
 
-  it.each(['short', 'has spaces here', 'has?question', 'a'.repeat(257), ''])(
-    'rejects %s',
-    (value) => {
-      expect(isAnalysisId(value)).toBe(false);
-    },
-  );
+  it('accepts file ids ending in one or two padding characters', () => {
+    expect(isAnalysisId('NjY0MjRlOTFjMDIyYTkyNWM0NjU2NWQzYWNlMzFmZmI6MTQ3NTA0ODI3Nw=')).toBe(true);
+    expect(isAnalysisId(`u-${'a'.repeat(64)}-1700000000`)).toBe(true);
+  });
+
+  it.each([
+    'short',
+    'has spaces here',
+    'has?question',
+    'a'.repeat(257),
+    '',
+    '=',
+    '====',
+    'abc===',
+    'u-short',
+  ])('rejects %s', (value) => {
+    expect(isAnalysisId(value)).toBe(false);
+  });
 });
 
 describe('isValidFileSize', () => {

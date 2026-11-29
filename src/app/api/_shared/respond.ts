@@ -2,6 +2,7 @@ import { getClientIp } from '@/lib/client-ip';
 import type { IpLimiters } from '@/server/container';
 import {
   AuthenticationError,
+  FileTooLargeError,
   InvalidInputError,
   MalformedResponseError,
   NotFoundError,
@@ -45,6 +46,9 @@ export function toErrorResponse(error: unknown, route: string): Response {
   }
   if (error instanceof InvalidInputError) {
     return badRequest();
+  }
+  if (error instanceof FileTooLargeError) {
+    return noStoreJson({ error: { code: 'file_too_large', message: error.message } }, 413);
   }
   if (error instanceof NotFoundError) {
     return noStoreJson(

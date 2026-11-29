@@ -16,7 +16,7 @@ describe('StatusRegion', () => {
       {
         kind: 'scanning',
         analysisId: 'a',
-        submittedUrl: 'https://example.com/',
+        subject: { kind: 'url', url: 'https://example.com/' },
         pollAfterSeconds: 15,
       },
       'Scanning. This can take longer when the service is busy.',
@@ -32,7 +32,6 @@ describe('StatusRegion', () => {
     const busy: ScanState = {
       kind: 'busy',
       retryAfterSeconds: 5,
-      submittedUrl: 'https://example.com/',
     };
     const { rerender, container } = render(<StatusRegion state={busy} />);
     expect(screen.getByText('5')).toHaveAttribute('aria-hidden', 'true');

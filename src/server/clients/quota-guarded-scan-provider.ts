@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AnalysisState, ScanResult, UploadTicket } from '@/types';
+import type { AnalysisState, ScanResult } from '@/types';
 import { VT_QUOTA, VT_UPSTREAM_COOLDOWN_SECONDS } from '@/lib/constants';
 import { QuotaExceededError, RateLimitedError } from '@/server/errors';
 import type { RateLimiter } from '@/server/rate-limit/rate-limiter';
@@ -48,8 +48,11 @@ export class QuotaGuardedScanProvider implements ScanProvider {
     return this.callGuarded(() => this.inner.getAnalysis(id, submittedUrl));
   }
 
-  async getUploadUrl(): Promise<UploadTicket> {
-    return this.callGuarded(() => this.inner.getUploadUrl());
+  async submitFile(input: {
+    readonly fileName: string;
+    readonly bytes: Uint8Array;
+  }): Promise<{ readonly analysisId: string }> {
+    return this.callGuarded(() => this.inner.submitFile(input));
   }
 
   private async callGuarded<T>(work: () => Promise<T>): Promise<T> {

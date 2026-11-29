@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { VT_QUOTA } from '@/lib/constants';
-import type { AnalysisState, ScanResult, UploadTicket } from '@/types';
+import type { AnalysisState, ScanResult } from '@/types';
 import { RateLimitedError } from '@/server/errors';
 import { InMemoryRateLimiter } from '@/server/rate-limit/in-memory-rate-limiter';
 import type { RateLimiter } from '@/server/rate-limit/rate-limiter';
@@ -19,14 +19,12 @@ const result: ScanResult = {
   permalink: 'https://example.com/report',
 };
 const state: AnalysisState = { id: 'analysis-1', status: 'queued', result: null };
-const ticket: UploadTicket = { uploadUrl: 'https://example.com/upload' };
-
 function makeInnerMocks() {
   return {
     getFileReport: vi.fn().mockResolvedValue(result),
     submitUrl: vi.fn().mockResolvedValue(state),
     getAnalysis: vi.fn().mockResolvedValue(state),
-    getUploadUrl: vi.fn().mockResolvedValue(ticket),
+    submitFile: vi.fn().mockResolvedValue({ analysisId: 'analysis-1' }),
   };
 }
 
@@ -35,7 +33,7 @@ function makeInner(mocks: ReturnType<typeof makeInnerMocks>): ScanProvider {
     getFileReport: mocks.getFileReport,
     submitUrl: mocks.submitUrl,
     getAnalysis: mocks.getAnalysis,
-    getUploadUrl: mocks.getUploadUrl,
+    submitFile: mocks.submitFile,
   };
 }
 
@@ -91,8 +89,41 @@ describe('QuotaGuardedScanProvider', () => {
     });
 
     await provider.getFileReport(hash);
-    await expect(provider.getUploadUrl()).rejects.toBeInstanceOf(RateLimitedError);
-    expect(mocks.getUploadUrl).not.toHaveBeenCalled();
+    await expect(
+      provider.submitFile({ fileName: 'file.txt', bytes: new Uint8Array([1]) }),
+    ).rejects.toBeInstanceOf(RateLimitedError);
+    expect(mocks.submitFile).not.toHaveBeenCalled();
+  });
+
+  it('counts a file upload as one guarded upstream request', async () => {
+    const mocks = makeInnerMocks();
+    const minute = {
+      consume: vi.fn().mockResolvedValue({
+        allowed: true,
+        limit: 3,
+        remaining: 2,
+        retryAfterSeconds: 0,
+      }),
+    };
+    const day = {
+      consume: vi.fn().mockResolvedValue({
+        allowed: true,
+        limit: 450,
+        remaining: 449,
+        retryAfterSeconds: 0,
+      }),
+    };
+    const provider = new QuotaGuardedScanProvider({
+      inner: makeInner(mocks),
+      minuteLimiter: minute,
+      dayLimiter: day,
+    });
+
+    await expect(
+      provider.submitFile({ fileName: 'file.txt', bytes: new Uint8Array([1]) }),
+    ).resolves.toEqual({ analysisId: 'analysis-1' });
+    expect(minute.consume).toHaveBeenCalledTimes(1);
+    expect(day.consume).toHaveBeenCalledTimes(1);
   });
 
   it('blocks at the daily budget without calling the inner provider', async () => {

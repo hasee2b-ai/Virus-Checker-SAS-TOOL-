@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readValidated } from '@/lib/cache-read';
-import { isScanResult, isUploadTicket } from '@/lib/type-guards';
+import { isNonEmptyString, isScanResult } from '@/lib/type-guards';
 import type { ScanResult } from '@/types';
 
 const validResult: ScanResult = {
@@ -32,6 +32,6 @@ describe('readValidated', () => {
 
   it('treats a missing entry as a miss', async () => {
     const cache = { get: async () => undefined };
-    await expect(readValidated(cache, 'key', isUploadTicket)).resolves.toBeUndefined();
+    await expect(readValidated(cache, 'key', isNonEmptyString)).resolves.toBeUndefined();
   });
 });

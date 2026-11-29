@@ -18,8 +18,9 @@ export function deriveVerdict(status: AnalysisStatus, stats: ScanStats): Verdict
   if (status !== 'completed') {
     return 'pending';
   }
+  // Zero engines means no usable verdict yet, never "clean".
   if (countTotalEngines(stats) === 0) {
-    return 'clean';
+    return 'pending';
   }
   if (stats.malicious >= VERDICT.maliciousThreshold) {
     return 'malicious';

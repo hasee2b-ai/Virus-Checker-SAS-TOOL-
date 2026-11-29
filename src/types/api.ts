@@ -29,10 +29,6 @@ export interface UrlScanRequest {
   readonly url: string;
 }
 
-export interface UploadTicketRequest {
-  readonly size: number;
-}
-
 /** Responses from our own API routes (never raw VirusTotal JSON). */
 export interface FileLookupResponse {
   readonly kind: 'found';
@@ -48,6 +44,13 @@ export interface UrlQueuedResponse {
   readonly kind: 'queued';
   readonly analysisId: string;
   readonly pollAfterSeconds: number;
+}
+
+export interface UploadQueuedResponse {
+  readonly kind: 'queued';
+  readonly analysisId: string;
+  readonly pollAfterSeconds: number;
+  readonly sha256: string;
 }
 
 export interface AnalysisPendingResponse {

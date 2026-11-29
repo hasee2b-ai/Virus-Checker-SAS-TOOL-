@@ -16,9 +16,9 @@ describe('deriveVerdict', () => {
     expect(deriveVerdict('completed', { ...base, malicious, suspicious })).toBe(expected);
   });
 
-  it('treats all-zero stats as clean', () => {
+  it('treats all-zero stats as pending, never clean', () => {
     const empty: ScanStats = { harmless: 0, malicious: 0, suspicious: 0, undetected: 0 };
-    expect(deriveVerdict('completed', empty)).toBe('clean');
+    expect(deriveVerdict('completed', empty)).toBe('pending');
   });
 
   it.each(['queued', 'in-progress'] as const)('never verdicts a %s analysis', (status) => {

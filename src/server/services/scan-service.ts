@@ -1,26 +1,36 @@
 import 'server-only';
-import { CACHE_TTL_SECONDS, MIN_POLL_INTERVAL_SECONDS } from '@/lib/constants';
+import {
+  CACHE_TTL_SECONDS,
+  MIN_POLL_INTERVAL_SECONDS,
+  UPLOAD_DEDUPE_TTL_SECONDS,
+  UPLOAD_MAX_BYTES,
+  VT_REPORT_BASE_URL,
+} from '@/lib/constants';
 import { readValidated } from '@/lib/cache-read';
 import type { Coalescer } from '@/lib/coalesce';
+import { sanitizeFileName } from '@/lib/file-name';
 import { normalizeScanUrl } from '@/lib/url';
 import {
   isAnalysisState,
+  isFileAnalysisContext,
   isNonEmptyString,
   isNonNegativeInteger,
   isScanResult,
   isTrue,
 } from '@/lib/type-guards';
 import { isAnalysisId, isSha256 } from '@/lib/validation';
-import type { AnalysisStatus, ScanResult } from '@/types';
+import type { AnalysisStatus, FileAnalysisContext, ScanResult } from '@/types';
 import type { CacheStore } from '@/server/cache/cache-store';
 import type { ScanProvider } from '@/server/clients/scan-provider';
-import { InvalidInputError, NotFoundError } from '@/server/errors';
+import { FileTooLargeError, InvalidInputError, NotFoundError } from '@/server/errors';
 import type { Clock } from './clock';
 
 export const cacheKeys = {
   fileReport: (sha256: string): string => `file:report:${sha256}`,
   fileNotFound: (sha256: string): string => `file:miss:${sha256}`,
   fileLookup: (sha256: string): string => `file:lookup:${sha256}`,
+  fileUpload: (sha256: string): string => `file:upload:${sha256}`,
+  fileContext: (id: string): string => `analysis:file-context:${id}`,
   urlResult: (url: string): string => `url:result:${url}`,
   urlSubmit: (url: string): string => `url:submit:${url}`,
   analysisUrl: (id: string): string => `analysis:url:${id}`,
@@ -37,6 +47,13 @@ export type SubmitUrlOutcome =
   | { readonly kind: 'result'; readonly result: ScanResult }
   | { readonly kind: 'queued'; readonly analysisId: string; readonly pollAfterSeconds: number };
 
+export type SubmitFileOutcome = {
+  readonly kind: 'queued';
+  readonly analysisId: string;
+  readonly pollAfterSeconds: number;
+  readonly sha256: string;
+};
+
 export type GetAnalysisOutcome =
   | {
       readonly kind: 'pending';
@@ -50,6 +67,7 @@ export interface ScanServiceDependencies {
   readonly cache: CacheStore;
   readonly clock: Clock;
   readonly coalescer: Coalescer;
+  readonly hashFn: (bytes: Uint8Array) => Promise<string>;
 }
 
 /** Use cases. No HTTP, no concrete clients, no raw provider JSON. */
@@ -58,12 +76,14 @@ export class ScanService {
   private readonly cache: CacheStore;
   private readonly clock: Clock;
   private readonly coalescer: Coalescer;
+  private readonly hashFn: (bytes: Uint8Array) => Promise<string>;
 
   constructor(dependencies: ScanServiceDependencies) {
     this.provider = dependencies.provider;
     this.cache = dependencies.cache;
     this.clock = dependencies.clock;
     this.coalescer = dependencies.coalescer;
+    this.hashFn = dependencies.hashFn;
   }
 
   async lookupFile(rawSha256: string): Promise<LookupFileOutcome> {
@@ -74,6 +94,9 @@ export class ScanService {
 
     const cached = await readValidated(this.cache, cacheKeys.fileReport(sha256), isScanResult);
     if (cached) {
+      if (cached.totalEngines === 0) {
+        return { kind: 'not_found' };
+      }
       return { kind: 'found', result: cached };
     }
     const missed = await readValidated(this.cache, cacheKeys.fileNotFound(sha256), isTrue);
@@ -93,6 +116,59 @@ export class ScanService {
         }
         throw error;
       }
+    });
+  }
+
+  async submitFile(rawFileName: string, bytes: Uint8Array): Promise<SubmitFileOutcome> {
+    if (bytes.byteLength === 0) {
+      throw new InvalidInputError();
+    }
+    if (bytes.byteLength > UPLOAD_MAX_BYTES) {
+      throw new FileTooLargeError();
+    }
+
+    // The hash is computed here from the received bytes; client hashes are never trusted.
+    const sha256 = await this.hashFn(bytes);
+    if (!isSha256(sha256)) {
+      throw new InvalidInputError();
+    }
+
+    const known = await readValidated(this.cache, cacheKeys.fileUpload(sha256), isNonEmptyString);
+    if (known) {
+      return {
+        kind: 'queued',
+        analysisId: known,
+        pollAfterSeconds: MIN_POLL_INTERVAL_SECONDS,
+        sha256,
+      };
+    }
+
+    const fileName = sanitizeFileName(rawFileName);
+    return this.coalescer(cacheKeys.fileUpload(sha256), async (): Promise<SubmitFileOutcome> => {
+      const { analysisId } = await this.provider.submitFile({ fileName, bytes });
+      const context: FileAnalysisContext = { kind: 'file', sha256 };
+      await this.cache.set(cacheKeys.fileUpload(sha256), analysisId, UPLOAD_DEDUPE_TTL_SECONDS);
+      await this.cache.set(
+        cacheKeys.fileContext(analysisId),
+        context,
+        CACHE_TTL_SECONDS.analysisResult,
+      );
+      await this.cache.set(
+        cacheKeys.analysisPending(analysisId),
+        { id: analysisId, status: 'queued', result: null },
+        CACHE_TTL_SECONDS.analysisPending,
+      );
+      await this.cache.set(
+        cacheKeys.analysisPendingAt(analysisId),
+        this.clock.nowMs(),
+        CACHE_TTL_SECONDS.analysisPending,
+      );
+      return {
+        kind: 'queued',
+        analysisId,
+        pollAfterSeconds: MIN_POLL_INTERVAL_SECONDS,
+        sha256,
+      };
     });
   }
 
@@ -154,11 +230,19 @@ export class ScanService {
 
     return this.coalescer(cacheKeys.analysisPoll(id), async (): Promise<GetAnalysisOutcome> => {
       const url = await readValidated(this.cache, cacheKeys.analysisUrl(id), isNonEmptyString);
+      const fileContext = await readValidated(
+        this.cache,
+        cacheKeys.fileContext(id),
+        isFileAnalysisContext,
+      );
       const fresh = await this.provider.getAnalysis(id, url);
 
       if (fresh.status === 'completed' && fresh.result) {
-        await this.storeCompleted(id, fresh.result);
-        return { kind: 'completed', result: fresh.result };
+        const result = fileContext
+          ? this.applyFileContext(fresh.result, fileContext)
+          : fresh.result;
+        await this.storeCompleted(id, result);
+        return { kind: 'completed', result };
       }
 
       await this.cache.set(cacheKeys.analysisPending(id), fresh, CACHE_TTL_SECONDS.analysisPending);
@@ -173,6 +257,26 @@ export class ScanService {
         pollAfterSeconds: MIN_POLL_INTERVAL_SECONDS,
       };
     });
+  }
+
+  /** Fills in file details/permalink from cached context when VT omits meta.file_info. */
+  private applyFileContext(result: ScanResult, context: FileAnalysisContext): ScanResult {
+    if (result.details.kind === 'file') {
+      return result;
+    }
+    return {
+      ...result,
+      details: {
+        kind: 'file',
+        name: 'file',
+        size: 0,
+        mimeType: 'unknown',
+        sha256: context.sha256,
+        sha1: null,
+        md5: null,
+      },
+      permalink: `${VT_REPORT_BASE_URL}/${context.sha256}/detection`,
+    };
   }
 
   private async remainingPollSeconds(id: string): Promise<number> {

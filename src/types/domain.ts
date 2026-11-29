@@ -45,6 +45,12 @@ export interface UrlDetails {
 
 export type ScanDetails = FileDetails | UrlDetails;
 
+/** Cached context stored by analysis id so polling never needs a client hint. */
+export interface FileAnalysisContext {
+  readonly kind: 'file';
+  readonly sha256: string;
+}
+
 export interface ScanResult {
   readonly analysisId: string;
   readonly verdict: Verdict;
@@ -61,8 +67,4 @@ export interface AnalysisState {
   readonly id: string;
   readonly status: AnalysisStatus;
   readonly result: ScanResult | null;
-}
-
-export interface UploadTicket {
-  readonly uploadUrl: string;
 }

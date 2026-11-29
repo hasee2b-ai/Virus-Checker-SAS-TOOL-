@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCoalescer } from '@/lib/coalesce';
 import type { AnalysisState, ScanResult } from '@/types';
@@ -55,7 +56,7 @@ function makeProvider(overrides: Partial<ScanProvider> = {}): ScanProvider {
       status: 'completed',
       result: urlResult,
     } satisfies AnalysisState),
-    getUploadUrl: vi.fn().mockResolvedValue({ uploadUrl: 'https://example.com/upload' }),
+    submitFile: vi.fn().mockResolvedValue({ analysisId: ID }),
     ...overrides,
   };
 }
@@ -75,6 +76,7 @@ describe('ScanService', () => {
       cache,
       clock: { nowMs: () => now },
       coalescer: createCoalescer(),
+      hashFn: async (bytes) => createHash('sha256').update(bytes).digest('hex'),
     });
   }
 

@@ -14,7 +14,7 @@ import {
   quotaExceededResponse,
   rateLimitedResponse,
   upstreamErrorResponse,
-  uploadUrlResponse,
+  fileSubmitResponse,
   urlSubmitResponse,
 } from '../fixtures/vt-responses';
 
@@ -43,14 +43,16 @@ function assertNoLeak(error: unknown): void {
 async function expectProviderError(
   promise: Promise<unknown>,
   name: string,
-  code: ScanProviderError['code'],
+  code?: ScanProviderError['code'],
 ): Promise<void> {
   try {
     await promise;
     expect.unreachable('Expected the provider call to reject');
   } catch (error: unknown) {
     expect((error as Error).name).toBe(name);
-    expect((error as ScanProviderError).code).toBe(code);
+    if (code !== undefined) {
+      expect((error as ScanProviderError).code).toBe(code);
+    }
     assertNoLeak(error);
   }
 }
@@ -94,11 +96,21 @@ describe('VirusTotalClient mapping', () => {
   });
 
   it('sends the key in the x-apikey header on every request', async () => {
-    const { client, calls } = makeClient([jsonResponse(uploadUrlResponse)]);
-    await client.getUploadUrl();
+    const { client, calls } = makeClient([jsonResponse(fileSubmitResponse)]);
+    await client.submitFile({ fileName: 'file.txt', bytes: new Uint8Array([1, 2, 3]) });
     expect(calls[0]?.init.headers['x-apikey']).toBe(SECRET);
     expect(calls[0]?.init.headers.accept).toBe('application/json');
+    expect(calls[0]?.init.headers['content-type']).toBeUndefined();
+    expect(calls[0]?.init.body).toBeInstanceOf(FormData);
     expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('maps a documented file upload response to an analysis id', async () => {
+    const { client, calls } = makeClient([jsonResponse(fileSubmitResponse)]);
+    await expect(
+      client.submitFile({ fileName: 'file.txt', bytes: new Uint8Array([1]) }),
+    ).resolves.toEqual({ analysisId: 'file-analysis-123' });
+    expect(calls[0]?.url).toBe('https://vt.test/api/v3/files');
   });
 
   it('maps URL submission to a queued analysis without calling it completed', async () => {
@@ -149,11 +161,30 @@ describe('VirusTotalClient mapping', () => {
     });
   });
 
-  it('maps a one-time upload URL', async () => {
-    const { client } = makeClient([jsonResponse(uploadUrlResponse)]);
-    await expect(client.getUploadUrl()).resolves.toEqual({
-      uploadUrl: 'https://www.virustotal.com/_ah/upload/one-time-token/',
+  it('maps meta.file_info from a file analysis into file details', async () => {
+    const raw = JSON.parse(JSON.stringify(analysisCompleted)) as {
+      meta?: Record<string, unknown>;
+      data: { attributes: Record<string, unknown> };
+    };
+    raw.meta = {
+      file_info: {
+        sha256: HASH,
+        sha1: 'b'.repeat(40),
+        md5: 'c'.repeat(32),
+        size: 2048,
+      },
+    };
+    const { client } = makeClient([jsonResponse(raw)]);
+
+    const analysis = await client.getAnalysis('analysis-123');
+    expect(analysis.result?.details).toMatchObject({
+      kind: 'file',
+      sha256: HASH,
+      size: 2048,
+      sha1: 'b'.repeat(40),
+      md5: 'c'.repeat(32),
     });
+    expect(analysis.result?.permalink).toBe(`${VT_REPORT_BASE_URL}/${HASH}/detection`);
   });
 });
 
@@ -234,12 +265,32 @@ describe('VirusTotalClient error mapping and key safety', () => {
     await expectProviderError(client.getFileReport(HASH), 'UpstreamError', 'upstream_error');
   });
 
-  it('rejects an upload URL that is not http(s)', async () => {
-    const { client } = makeClient([jsonResponse({ data: 'javascript:alert(1)' })]);
+  it.each([
+    [
+      '401',
+      jsonResponse({ error: { code: 'AuthenticationRequiredError' } }, 401),
+      'AuthenticationError',
+    ],
+    ['403', jsonResponse({ error: { code: 'ForbiddenError' } }, 403), 'AuthenticationError'],
+    ['429', jsonResponse({ error: { code: 'TooManyRequestsError' } }, 429), 'RateLimitedError'],
+    ['500', jsonResponse({ error: { code: 'TransientError' } }, 500), 'UpstreamError'],
+    ['malformed body', jsonResponse({ data: { type: 'analysis' } }), 'MalformedResponseError'],
+  ])('maps upload %s to %s', async (_label, response, name) => {
+    const { client } = makeClient([response]);
     await expectProviderError(
-      client.getUploadUrl(),
-      'MalformedResponseError',
-      'malformed_response',
+      client.submitFile({ fileName: 'file.txt', bytes: new Uint8Array([1]) }),
+      name,
     );
+  });
+
+  it('rejects a malformed file upload response with a field path only', async () => {
+    const { client } = makeClient([jsonResponse({ data: { id: 'x' } })]);
+    try {
+      await client.submitFile({ fileName: 'file.txt', bytes: new Uint8Array([1]) });
+      expect.unreachable('Expected a malformed response error');
+    } catch (error: unknown) {
+      expect((error as MalformedResponseError).fieldPath).toBe('data.type');
+      expect(JSON.stringify(error)).not.toContain(SECRET);
+    }
   });
 });

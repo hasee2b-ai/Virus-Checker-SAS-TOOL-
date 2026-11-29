@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { UPLOAD_MAX_BYTES } from '@/lib/constants';
+import {
+  scanReducer,
+  type ScanEvent,
+  type ScanState,
+  type ScanSubject,
+} from '@/features/scan/scan-machine';
 import type { ScanResult } from '@/types';
-import { scanReducer, type ScanEvent, type ScanState } from '@/features/scan/scan-machine';
 
 const result: ScanResult = {
   analysisId: 'analysis-1',
@@ -12,102 +18,152 @@ const result: ScanResult = {
   details: { kind: 'url', url: 'https://example.com/', finalUrl: null },
   permalink: null,
 };
+const urlSubject: ScanSubject = { kind: 'url', url: 'https://example.com/' };
+const fileSubject: ScanSubject = {
+  kind: 'file',
+  name: 'sample.txt',
+  size: 12,
+  sha256: 'a'.repeat(64),
+};
+const file = new File(['x'], 'sample.txt');
 
 const idle: ScanState = { kind: 'idle' };
 const submitting: ScanState = { kind: 'submitting' };
+const hashing: ScanState = { kind: 'hashing', name: 'sample.txt', size: 12, progress: 0 };
+const checking: ScanState = {
+  kind: 'checking',
+  name: fileSubject.name,
+  size: fileSubject.size,
+  sha256: fileSubject.sha256,
+};
+const confirm: ScanState = {
+  kind: 'confirm_upload',
+  file,
+  name: fileSubject.name,
+  size: fileSubject.size,
+  sha256: fileSubject.sha256,
+};
+const uploading: ScanState = {
+  kind: 'uploading',
+  name: fileSubject.name,
+  size: fileSubject.size,
+  sha256: fileSubject.sha256,
+};
+const tooLarge: ScanState = {
+  kind: 'too_large',
+  name: fileSubject.name,
+  size: fileSubject.size,
+  sha256: fileSubject.sha256,
+};
 const scanning: ScanState = {
   kind: 'scanning',
   analysisId: 'analysis-1',
-  submittedUrl: 'https://example.com/',
+  subject: urlSubject,
   pollAfterSeconds: 15,
 };
-const done: ScanState = { kind: 'done', result, submittedUrl: 'https://example.com/' };
+const done: ScanState = { kind: 'done', result, subject: urlSubject };
 const errored: ScanState = {
   kind: 'error',
   error: { kind: 'unavailable', message: 'The scan service is unavailable.' },
 };
-const busy: ScanState = {
-  kind: 'busy',
-  retryAfterSeconds: 4,
-  submittedUrl: 'https://example.com/',
-};
+const busy: ScanState = { kind: 'busy', retryAfterSeconds: 4 };
 
 const transitions: ReadonlyArray<readonly [string, ScanState, ScanEvent, ScanState]> = [
-  ['idle + SUBMIT', idle, { type: 'SUBMIT' }, submitting],
+  ['idle + SUBMIT_URL', idle, { type: 'SUBMIT_URL', url: 'https://example.com/' }, submitting],
+  [
+    'idle + SUBMIT_FILE',
+    idle,
+    { type: 'SUBMIT_FILE', file, name: 'sample.txt', size: 12 },
+    hashing,
+  ],
   [
     'submitting + QUEUED',
     submitting,
-    {
-      type: 'QUEUED',
-      analysisId: 'analysis-1',
-      submittedUrl: 'https://example.com/',
-      pollAfterSeconds: 15,
-    },
+    { type: 'QUEUED', analysisId: 'analysis-1', subject: urlSubject, pollAfterSeconds: 15 },
     scanning,
   ],
+  ['submitting + RESULT', submitting, { type: 'RESULT', result, subject: urlSubject }, done],
   [
-    'submitting + RESULT',
-    submitting,
-    {
-      type: 'RESULT',
-      result,
-      submittedUrl: 'https://example.com/',
-    },
-    done,
+    'hashing + HASH_PROGRESS',
+    hashing,
+    { type: 'HASH_PROGRESS', progress: 0.5 },
+    { ...hashing, progress: 0.5 },
   ],
+  ['hashing + HASHED', hashing, { type: 'HASHED', sha256: 'a'.repeat(64) }, checking],
+  ['hashing + CANCEL', hashing, { type: 'CANCEL' }, idle],
   [
-    'submitting + SUBMIT_BUSY',
-    submitting,
-    {
-      type: 'SUBMIT_BUSY',
-      retryAfterSeconds: 4,
-      submittedUrl: 'https://example.com/',
-    },
-    busy,
+    'checking + LOOKUP_FOUND',
+    checking,
+    { type: 'LOOKUP_FOUND', result },
+    { kind: 'done', result, subject: fileSubject },
   ],
+  ['checking + LOOKUP_NOT_FOUND small', checking, { type: 'LOOKUP_NOT_FOUND', file }, confirm],
   [
-    'submitting + FAIL',
-    submitting,
+    'checking + LOOKUP_NOT_FOUND large',
     {
-      type: 'FAIL',
-      errorKind: 'unavailable',
-      message: 'No',
+      kind: 'checking',
+      name: 'sample.txt',
+      size: UPLOAD_MAX_BYTES + 1,
+      sha256: 'a'.repeat(64),
     },
-    { kind: 'error', error: { kind: 'unavailable', message: 'No' } },
+    { type: 'LOOKUP_NOT_FOUND', file },
+    { kind: 'too_large', name: 'sample.txt', size: UPLOAD_MAX_BYTES + 1, sha256: 'a'.repeat(64) },
   ],
+  ['checking + LOOKUP_BUSY', checking, { type: 'LOOKUP_BUSY', retryAfterSeconds: 4 }, busy],
+  ['confirm_upload + CONFIRM', confirm, { type: 'CONFIRM' }, uploading],
+  ['confirm_upload + CANCEL', confirm, { type: 'CANCEL' }, idle],
   [
-    'scanning + PENDING',
-    scanning,
-    { type: 'PENDING', status: 'in-progress', pollAfterSeconds: 9 },
-    {
-      ...scanning,
-      pollAfterSeconds: 9,
-    },
+    'uploading + UPLOAD_QUEUED',
+    uploading,
+    { type: 'UPLOAD_QUEUED', analysisId: 'analysis-1', pollAfterSeconds: 7 },
+    { kind: 'scanning', analysisId: 'analysis-1', subject: fileSubject, pollAfterSeconds: 7 },
+  ],
+  ['uploading + TOO_LARGE', uploading, { type: 'TOO_LARGE' }, tooLarge],
+  ['uploading + UPLOAD_BUSY', uploading, { type: 'UPLOAD_BUSY', retryAfterSeconds: 4 }, busy],
+  [
+    'too_large + SUBMIT_URL',
+    tooLarge,
+    { type: 'SUBMIT_URL', url: 'https://example.com/' },
+    submitting,
   ],
   ['scanning + COMPLETED', scanning, { type: 'COMPLETED', result }, done],
   [
     'scanning + POLL_BUSY',
     scanning,
     { type: 'POLL_BUSY', retryAfterSeconds: 7 },
-    {
-      ...scanning,
-      pollAfterSeconds: 7,
-    },
-  ],
-  [
-    'scanning + TIMEOUT',
-    scanning,
-    { type: 'TIMEOUT' },
-    {
-      kind: 'error',
-      error: { kind: 'timeout', message: 'This scan is taking longer than expected.' },
-    },
+    { ...scanning, pollAfterSeconds: 7 },
   ],
   ['busy + TICK', busy, { type: 'TICK' }, { ...busy, retryAfterSeconds: 3 }],
-  ['busy + SUBMIT when ready', { ...busy, retryAfterSeconds: 0 }, { type: 'SUBMIT' }, submitting],
-  ['done + SUBMIT', done, { type: 'SUBMIT' }, submitting],
-  ['error + SUBMIT', errored, { type: 'SUBMIT' }, submitting],
+  [
+    'busy + SUBMIT_URL when ready',
+    { ...busy, retryAfterSeconds: 0 },
+    { type: 'SUBMIT_URL', url: 'https://example.com/' },
+    submitting,
+  ],
+  ['done + SUBMIT_URL', done, { type: 'SUBMIT_URL', url: 'https://example.com/' }, submitting],
+  [
+    'error + SUBMIT_FILE',
+    errored,
+    { type: 'SUBMIT_FILE', file, name: 'sample.txt', size: 12 },
+    hashing,
+  ],
   ['any + RESET', scanning, { type: 'RESET' }, idle],
+];
+
+const ignored: ReadonlyArray<readonly [string, ScanState, ScanEvent]> = [
+  ['idle + PENDING', idle, { type: 'PENDING', status: 'queued', pollAfterSeconds: 15 }],
+  ['submitting + SUBMIT_URL', submitting, { type: 'SUBMIT_URL', url: 'https://example.com/' }],
+  ['hashing + SUBMIT_FILE', hashing, { type: 'SUBMIT_FILE', file, name: 'a', size: 1 }],
+  ['hashing + SUBMIT_URL', hashing, { type: 'SUBMIT_URL', url: 'https://example.com/' }],
+  ['checking + CANCEL', checking, { type: 'CANCEL' }],
+  ['checking + SUBMIT_FILE', checking, { type: 'SUBMIT_FILE', file, name: 'a', size: 1 }],
+  ['confirm_upload + SUBMIT_FILE', confirm, { type: 'SUBMIT_FILE', file, name: 'a', size: 1 }],
+  ['confirm_upload + SUBMIT_URL', confirm, { type: 'SUBMIT_URL', url: 'https://example.com/' }],
+  ['uploading + SUBMIT_FILE', uploading, { type: 'SUBMIT_FILE', file, name: 'a', size: 1 }],
+  ['uploading + CANCEL', uploading, { type: 'CANCEL' }],
+  ['scanning + SUBMIT_URL', scanning, { type: 'SUBMIT_URL', url: 'https://example.com/' }],
+  ['scanning + SUBMIT_FILE', scanning, { type: 'SUBMIT_FILE', file, name: 'a', size: 1 }],
+  ['busy + PENDING', busy, { type: 'PENDING', status: 'queued', pollAfterSeconds: 15 }],
 ];
 
 describe('scanReducer', () => {
@@ -115,19 +171,23 @@ describe('scanReducer', () => {
     expect(scanReducer(state, event)).toEqual(expected);
   });
 
-  it.each([
-    [idle, { type: 'COMPLETED', result }],
-    [submitting, { type: 'SUBMIT' }],
-    [scanning, { type: 'SUBMIT' }],
-    [busy, { type: 'PENDING', status: 'queued', pollAfterSeconds: 15 }],
-    [done, { type: 'POLL_BUSY', retryAfterSeconds: 5 }],
-    [errored, { type: 'COMPLETED', result }],
-  ] as ReadonlyArray<readonly [ScanState, ScanEvent]>)(
-    'ignores invalid transitions without throwing',
-    (state, event) => {
-      expect(scanReducer(state, event)).toBe(state);
-    },
-  );
+  it.each(ignored)('ignores %s', (_label, state, event) => {
+    expect(scanReducer(state, event)).toBe(state);
+  });
+
+  it('drops the File reference after confirm, cancel and error', () => {
+    for (const next of [
+      scanReducer(confirm, { type: 'CONFIRM' }),
+      scanReducer(confirm, { type: 'CANCEL' }),
+      scanReducer(hashing, {
+        type: 'FAIL',
+        errorKind: 'unreadable',
+        message: 'The file could not be read.',
+      }),
+    ]) {
+      expect('file' in next).toBe(false);
+    }
+  });
 
   it('never lets the busy countdown go below zero', () => {
     expect(scanReducer({ ...busy, retryAfterSeconds: 0 }, { type: 'TICK' })).toEqual({

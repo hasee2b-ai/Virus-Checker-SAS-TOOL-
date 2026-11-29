@@ -7,11 +7,12 @@ import type {
   ApiErrorCode,
   EngineCategory,
   EngineResult,
+  FileAnalysisContext,
   FileDetails,
   FileLookupResponse,
   ScanResult,
-  UploadTicket,
   UrlDetails,
+  UploadQueuedResponse,
   UrlQueuedResponse,
   UrlResultResponse,
   Verdict,
@@ -104,8 +105,12 @@ export function isAnalysisState(value: unknown): value is AnalysisState {
   );
 }
 
-export function isUploadTicket(value: unknown): value is UploadTicket {
-  return isRecord(value) && typeof value.uploadUrl === 'string' && value.uploadUrl.length > 0;
+export function isFileAnalysisContext(value: unknown): value is FileAnalysisContext {
+  return isRecord(value) && value.kind === 'file' && isSha256Value(value.sha256);
+}
+
+function isSha256Value(value: unknown): boolean {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 }
 
 export function isPositiveNumber(value: unknown): value is number {
@@ -142,6 +147,16 @@ export function isUrlQueuedResponse(value: unknown): value is UrlQueuedResponse 
     value.kind === 'queued' &&
     isNonEmptyString(value.analysisId) &&
     isPositiveNumber(value.pollAfterSeconds)
+  );
+}
+
+export function isUploadQueuedResponse(value: unknown): value is UploadQueuedResponse {
+  return (
+    isRecord(value) &&
+    value.kind === 'queued' &&
+    isNonEmptyString(value.analysisId) &&
+    isPositiveNumber(value.pollAfterSeconds) &&
+    isSha256Value(value.sha256)
   );
 }
 
