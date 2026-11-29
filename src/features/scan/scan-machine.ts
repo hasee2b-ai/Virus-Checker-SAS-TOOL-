@@ -11,7 +11,16 @@ export type ScanSubject =
     };
 
 export type ScanErrorKind =
-  'invalid_input' | 'busy' | 'unavailable' | 'unknown' | 'timeout' | 'too_large' | 'unreadable';
+  | 'invalid_input'
+  | 'busy'
+  | 'unavailable'
+  | 'unknown'
+  | 'timeout'
+  | 'too_large'
+  | 'unreadable'
+  | 'empty'
+  | 'multiple'
+  | 'folder';
 
 export type ScanState =
   | { readonly kind: 'idle' }
@@ -52,8 +61,14 @@ export type ScanState =
       readonly analysisId: string;
       readonly subject: ScanSubject;
       readonly pollAfterSeconds: number;
+      readonly uploaded: boolean;
     }
-  | { readonly kind: 'done'; readonly result: ScanResult; readonly subject: ScanSubject }
+  | {
+      readonly kind: 'done';
+      readonly result: ScanResult;
+      readonly subject: ScanSubject;
+      readonly uploaded: boolean;
+    }
   | {
       readonly kind: 'error';
       readonly error: { readonly kind: ScanErrorKind; readonly message: string };
@@ -129,9 +144,10 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
             analysisId: event.analysisId,
             subject: event.subject,
             pollAfterSeconds: event.pollAfterSeconds,
+            uploaded: false,
           };
         case 'RESULT':
-          return { kind: 'done', result: event.result, subject: event.subject };
+          return { kind: 'done', result: event.result, subject: event.subject, uploaded: false };
         case 'SUBMIT_BUSY':
           return { kind: 'busy', retryAfterSeconds: event.retryAfterSeconds };
         case 'FAIL':
@@ -156,7 +172,7 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
 
     case 'checking':
       if (event.type === 'LOOKUP_FOUND') {
-        return { kind: 'done', result: event.result, subject: fileSubject(state) };
+        return { kind: 'done', result: event.result, subject: fileSubject(state), uploaded: false };
       }
       if (event.type === 'LOOKUP_NOT_FOUND') {
         return state.size <= UPLOAD_MAX_BYTES
@@ -195,6 +211,7 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
           analysisId: event.analysisId,
           subject: fileSubject(state),
           pollAfterSeconds: event.pollAfterSeconds,
+          uploaded: true,
         };
       }
       if (event.type === 'TOO_LARGE') {
@@ -213,7 +230,12 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
         return { ...state, pollAfterSeconds: event.pollAfterSeconds };
       }
       if (event.type === 'COMPLETED') {
-        return { kind: 'done', result: event.result, subject: state.subject };
+        return {
+          kind: 'done',
+          result: event.result,
+          subject: state.subject,
+          uploaded: state.uploaded,
+        };
       }
       if (event.type === 'POLL_BUSY') {
         return { ...state, pollAfterSeconds: event.retryAfterSeconds };

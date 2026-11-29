@@ -68,6 +68,16 @@
     display: none;
   }
 
+  .fine-pointer-only {
+    display: none;
+  }
+
+  @media (pointer: fine) {
+    .fine-pointer-only {
+      display: inline;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     a,
     button,

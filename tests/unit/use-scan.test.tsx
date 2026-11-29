@@ -372,7 +372,7 @@ describe('useScan â€” files', () => {
   });
 
   const hashErrors: ReadonlyArray<readonly [() => Error, string]> = [
-    [() => new EmptyFileError(), 'invalid_input'],
+    [() => new EmptyFileError(), 'empty'],
     [() => new FileUnreadableError(), 'unreadable'],
   ];
 

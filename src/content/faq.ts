@@ -1,4 +1,5 @@
-import { VERDICT } from '@/lib/constants';
+import { HASH_MAX_BYTES, UPLOAD_MAX_BYTES, VERDICT, VIRUSTOTAL_UPLOAD_URL } from '@/lib/constants';
+import { formatBytes } from '@/lib/format';
 
 export interface FaqItem {
   readonly id: string;
@@ -11,7 +12,7 @@ export const faqItems: readonly FaqItem[] = [
     id: 'what',
     question: 'What does Clearscan check?',
     answer:
-      'It checks files and web addresses against reports from VirusTotal’s public API. For a file, we first look up its SHA-256 hash; only files unknown to VirusTotal need to be uploaded.',
+      'It checks files and web addresses against reports from VirusTotal’s public API. For a file, your browser hashes it first; only files unknown to VirusTotal can be uploaded.',
   },
   {
     id: 'clean',
@@ -22,7 +23,9 @@ export const faqItems: readonly FaqItem[] = [
   {
     id: 'verdict',
     question: 'How is the verdict decided?',
-    answer: `Clearscan marks a result malicious when at least ${String(VERDICT.maliciousThreshold)} engines flag it as malicious, suspicious when one or two do or any engine marks it suspicious, and clean otherwise. This is Clearscan's own summary; VirusTotal's report has the raw detections.`,
+    answer: `Clearscan marks a result malicious when at least ${String(
+      VERDICT.maliciousThreshold,
+    )} engines flag it as malicious, suspicious when one or two do or any engine marks it suspicious, and clean otherwise. This is Clearscan's own summary; VirusTotal's report has the raw detections.`,
   },
   {
     id: 'waiting',
@@ -39,8 +42,11 @@ export const faqItems: readonly FaqItem[] = [
   {
     id: 'limits',
     question: 'Are there limits?',
-    answer:
-      'Yes. Clearscan uses a shared free VirusTotal key, so requests are rate-limited and the service can be busy when many people use it at once.',
+    answer: `Clearscan can hash files up to ${formatBytes(
+      HASH_MAX_BYTES,
+    )}. Unknown files can be uploaded here only up to ${formatBytes(
+      UPLOAD_MAX_BYTES,
+    )}; larger files can be scanned at ${VIRUSTOTAL_UPLOAD_URL}. The shared free key is rate-limited, so the service can be busy when many people use it at once.`,
   },
   {
     id: 'cost',

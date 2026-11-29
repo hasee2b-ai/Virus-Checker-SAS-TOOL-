@@ -1,34 +1,48 @@
 'use client';
 
 import { faqLinkLabel, verdictNote } from '@/content/results';
+import { scanCopy } from '@/content/scan';
 import { describeDetections } from '@/lib/detections';
 import { formatBytes } from '@/lib/format';
-import type { EngineResult, ScanResult } from '@/types';
+import type { ScanResult } from '@/types';
+import type { ScanSubject } from './scan-machine';
 import { describeEngineResult, presentVerdict } from './verdict-presentation';
 
-function isFlagged(engine: EngineResult): boolean {
+function isFlagged(engine: ScanResult['engines'][number]): boolean {
   return engine.category === 'malicious' || engine.category === 'suspicious';
 }
 
-function engineRank(engine: EngineResult): number {
+function engineRank(engine: ScanResult['engines'][number]): number {
   return engine.category === 'malicious' ? 0 : 1;
+}
+
+function row(label: string, value: string, mono = false): React.JSX.Element {
+  return (
+    <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
+      <dt className="text-small text-muted">{label}</dt>
+      <dd>
+        <span className={mono ? 'break-all font-mono text-mono' : 'break-all'}>{value}</span>
+      </dd>
+    </div>
+  );
 }
 
 export interface ResultsViewProps {
   readonly result: ScanResult;
-  readonly submittedUrl: string;
+  readonly subject: ScanSubject;
+  readonly uploaded: boolean;
 }
 
-export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.JSX.Element {
+export function ResultsView({ result, subject, uploaded }: ResultsViewProps): React.JSX.Element {
   const verdict = presentVerdict(result.verdict);
+  const word = subject.kind === 'url' ? 'URL' : 'file';
   const flagged = result.engines.filter(isFlagged).sort((a, b) => {
     const rank = engineRank(a) - engineRank(b);
     return rank !== 0 ? rank : a.engine.localeCompare(b.engine);
   });
   const others = result.engines.filter((engine) => !isFlagged(engine));
   const details = result.details;
-  const subject = details.kind === 'url' ? 'URL' : 'file';
-  const shownUrl = details.kind === 'url' ? (details.url ?? submittedUrl) : null;
+  const shownUrl = subject.kind === 'url' ? subject.url : null;
 
   return (
     <>
@@ -44,11 +58,11 @@ export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.J
             suspicious: result.suspiciousCount,
             total: result.totalEngines,
           },
-          subject,
+          word,
         )}
       </p>
       <p className="mt-3 text-small text-muted">
-        {verdictNote({ verdict: result.verdict, subject })}{' '}
+        {verdictNote({ verdict: result.verdict, subject: word })}{' '}
         <a
           href="#faq"
           className="text-accent underline decoration-1 underline-offset-4 hover:text-text"
@@ -58,52 +72,18 @@ export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.J
       </p>
 
       <dl className="mt-8 border-t border-divider">
-        {shownUrl !== null ? (
-          <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
-            <dt className="text-small text-muted">URL</dt>
-            <dd>
-              <span className="break-all font-mono text-mono">{shownUrl}</span>
-            </dd>
-          </div>
-        ) : null}
-        {details.kind === 'url' && details.finalUrl !== null ? (
-          <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
-            <dt className="text-small text-muted">Final URL</dt>
-            <dd>
-              <span className="break-all font-mono text-mono">{details.finalUrl}</span>
-            </dd>
-          </div>
-        ) : null}
+        {shownUrl !== null ? row('URL', shownUrl, true) : null}
+        {details.kind === 'url' && details.finalUrl !== null
+          ? row('Final URL', details.finalUrl, true)
+          : null}
+        {subject.kind === 'file' ? row('File name', subject.name) : null}
         {details.kind === 'file' ? (
           <>
-            <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
-              <dt className="text-small text-muted">File name</dt>
-              <dd className="break-all">{details.name}</dd>
-            </div>
-            <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
-              <dt className="text-small text-muted">Size</dt>
-              <dd>{formatBytes(details.size)}</dd>
-            </div>
-            <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
-              <dt className="text-small text-muted">Type</dt>
-              <dd>{details.mimeType}</dd>
-            </div>
-            <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
-              <dt className="text-small text-muted">SHA-256</dt>
-              <dd className="break-all font-mono text-mono">{details.sha256}</dd>
-            </div>
-            {details.sha1 !== null ? (
-              <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
-                <dt className="text-small text-muted">SHA-1</dt>
-                <dd className="break-all font-mono text-mono">{details.sha1}</dd>
-              </div>
-            ) : null}
-            {details.md5 !== null ? (
-              <div className="grid gap-1 border-b border-divider py-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-8">
-                <dt className="text-small text-muted">MD5</dt>
-                <dd className="break-all font-mono text-mono">{details.md5}</dd>
-              </div>
-            ) : null}
+            {row('Size', formatBytes(details.size))}
+            {row('SHA-256', details.sha256, true)}
+            {details.sha1 !== null ? row('SHA-1', details.sha1, true) : null}
+            {details.md5 !== null ? row('MD5', details.md5, true) : null}
+            {details.mimeType !== 'unknown' ? row('Type', details.mimeType) : null}
           </>
         ) : null}
         {result.permalink !== null ? (
@@ -121,6 +101,14 @@ export function ResultsView({ result, submittedUrl }: ResultsViewProps): React.J
           </div>
         ) : null}
       </dl>
+
+      <p className="mt-3 text-small text-muted">
+        {subject.kind === 'file'
+          ? uploaded
+            ? scanCopy.uploadedForScan
+            : scanCopy.foundByHash
+          : ''}
+      </p>
 
       <table className="mt-8 w-full table-fixed border-collapse text-left">
         <caption className="mb-3 text-left text-small text-muted">Engine results</caption>

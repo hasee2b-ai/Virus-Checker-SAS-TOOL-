@@ -1,0 +1,51 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { VtUploadLink } from '@/components/vt-upload-link';
+import { faqItems } from '@/content/faq';
+import { howItWorksSteps } from '@/content/how-it-works';
+import { scanCopy } from '@/content/scan';
+import { HASH_MAX_BYTES, UPLOAD_MAX_BYTES, VIRUSTOTAL_UPLOAD_URL } from '@/lib/constants';
+import { formatBytes } from '@/lib/format';
+
+describe('scan content and constants', () => {
+  it('uses the documented VirusTotal upload URL and host', () => {
+    const url = new URL(VIRUSTOTAL_UPLOAD_URL);
+    expect(url.protocol).toBe('https:');
+    expect(['virustotal.com', 'www.virustotal.com']).toContain(url.hostname);
+  });
+
+  it('renders the upload link with safe attributes and hidden new-tab text', () => {
+    render(<VtUploadLink />);
+    const link = screen.getByRole('link', { name: /Scan a large file on VirusTotal/ });
+    expect(link).toHaveAttribute('href', VIRUSTOTAL_UPLOAD_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link.querySelector('.sr-only')).toHaveTextContent('(opens in a new tab)');
+  });
+
+  it('derives every stated limit from the shared constants', () => {
+    expect(scanCopy.largeFileNote).toContain(formatBytes(UPLOAD_MAX_BYTES));
+    expect(scanCopy.tooLarge('sample.txt')).toContain(formatBytes(UPLOAD_MAX_BYTES));
+    expect(scanCopy.errors.too_large).toContain(formatBytes(HASH_MAX_BYTES));
+    const limitsFaq = faqItems.find((item) => item.id === 'limits');
+    expect(limitsFaq?.answer).toContain(formatBytes(HASH_MAX_BYTES));
+    expect(limitsFaq?.answer).toContain(formatBytes(UPLOAD_MAX_BYTES));
+    const hashStep = howItWorksSteps.find((step) => step.id === 'hash');
+    expect(hashStep?.body).toContain(formatBytes(HASH_MAX_BYTES));
+  });
+
+  it('changes the rendered copy when a constant is mocked', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/constants', async () => {
+      const actual = await vi.importActual<Record<string, unknown>>('@/lib/constants');
+      return { ...actual, UPLOAD_MAX_BYTES: 999 };
+    });
+    try {
+      const fresh = await import('@/content/scan');
+      expect(fresh.scanCopy.largeFileNote).toContain('999 B');
+    } finally {
+      vi.doUnmock('@/lib/constants');
+      vi.resetModules();
+    }
+  });
+});

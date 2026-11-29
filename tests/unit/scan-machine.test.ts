@@ -60,8 +60,9 @@ const scanning: ScanState = {
   analysisId: 'analysis-1',
   subject: urlSubject,
   pollAfterSeconds: 15,
+  uploaded: false,
 };
-const done: ScanState = { kind: 'done', result, subject: urlSubject };
+const done: ScanState = { kind: 'done', result, subject: urlSubject, uploaded: false };
 const errored: ScanState = {
   kind: 'error',
   error: { kind: 'unavailable', message: 'The scan service is unavailable.' },
@@ -95,7 +96,7 @@ const transitions: ReadonlyArray<readonly [string, ScanState, ScanEvent, ScanSta
     'checking + LOOKUP_FOUND',
     checking,
     { type: 'LOOKUP_FOUND', result },
-    { kind: 'done', result, subject: fileSubject },
+    { kind: 'done', result, subject: fileSubject, uploaded: false },
   ],
   ['checking + LOOKUP_NOT_FOUND small', checking, { type: 'LOOKUP_NOT_FOUND', file }, confirm],
   [
@@ -116,7 +117,13 @@ const transitions: ReadonlyArray<readonly [string, ScanState, ScanEvent, ScanSta
     'uploading + UPLOAD_QUEUED',
     uploading,
     { type: 'UPLOAD_QUEUED', analysisId: 'analysis-1', pollAfterSeconds: 7 },
-    { kind: 'scanning', analysisId: 'analysis-1', subject: fileSubject, pollAfterSeconds: 7 },
+    {
+      kind: 'scanning',
+      analysisId: 'analysis-1',
+      subject: fileSubject,
+      pollAfterSeconds: 7,
+      uploaded: true,
+    },
   ],
   ['uploading + TOO_LARGE', uploading, { type: 'TOO_LARGE' }, tooLarge],
   ['uploading + UPLOAD_BUSY', uploading, { type: 'UPLOAD_BUSY', retryAfterSeconds: 4 }, busy],

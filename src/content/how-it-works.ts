@@ -1,3 +1,6 @@
+import { HASH_MAX_BYTES, UPLOAD_MAX_BYTES } from '@/lib/constants';
+import { formatBytes } from '@/lib/format';
+
 export interface HowItWorksStep {
   readonly id: string;
   readonly title: string;
@@ -7,17 +10,21 @@ export interface HowItWorksStep {
 export const howItWorksSteps: readonly HowItWorksStep[] = [
   {
     id: 'hash',
-    title: 'Your browser hashes the file',
-    body: 'For a file, your browser computes a SHA-256 hash and we look for an existing report first. The file itself is not sent for this lookup.',
+    title: 'Your browser computes the file’s SHA-256',
+    body: `For a file, your browser computes its SHA-256 in chunks, up to ${formatBytes(
+      HASH_MAX_BYTES,
+    )}, and we look for an existing report by that hash. A known file is checked without uploading it, whatever its size.`,
   },
   {
-    id: 'submit',
-    title: 'Unknown items are submitted',
-    body: 'If VirusTotal has no report for that hash, the file is uploaded to VirusTotal. A URL is submitted directly. Submitted items are shared with VirusTotal and its security partners.',
+    id: 'confirm',
+    title: 'You confirm before any upload',
+    body: `If VirusTotal has no report and the file is at most ${formatBytes(
+      UPLOAD_MAX_BYTES,
+    )}, you can choose to upload it. Submitted files are shared with VirusTotal and its security partners.`,
   },
   {
     id: 'result',
     title: 'You read the report',
-    body: 'We show the verdict, detection tally, per-engine results and a link to the full VirusTotal report. VirusTotal decides when an analysis is ready.',
+    body: 'We show the verdict, detection tally, per-engine results and a link to the full VirusTotal report. A clean result is not a guarantee of safety.',
   },
 ];

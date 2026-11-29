@@ -2,18 +2,18 @@
 
 import { useEffect, useReducer, useRef } from 'react';
 import { MAX_SCAN_WAIT_SECONDS } from '@/lib/constants';
-import {
-  EmptyFileError,
-  FileTooBigToHashError,
-  FileUnreadableError,
-  hashFile as browserHashFile,
-  type HashFileOptions,
-} from '@/lib/file-hash';
+import type { HashFileOptions } from '@/lib/file-hash';
 import { normalizeScanUrl } from '@/lib/url';
 import { createFetchScanApi, toScanErrorKind, type ScanApiClient } from './scan-api';
 import { scanReducer, type ScanState } from './scan-machine';
 
 type HashFn = (file: File, options: HashFileOptions) => Promise<string>;
+
+/** Loaded only when a file is actually hashed, so the home route stays small. */
+const defaultHashFile: HashFn = async (file, options) => {
+  const { hashFile } = await import('@/lib/file-hash');
+  return hashFile(file, options);
+};
 
 export interface UseScanOptions {
   readonly client?: ScanApiClient;
@@ -26,6 +26,7 @@ export interface UseScanResult {
   readonly submit: (url: string) => void;
   readonly scanFile: (file: File) => void;
   readonly confirmUpload: () => void;
+  readonly rejectFile: (reason: 'multiple' | 'folder') => void;
   readonly cancel: () => void;
   readonly reset: () => void;
 }
@@ -50,7 +51,7 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
   stateRef.current = state;
 
   const clientRef = useRef<ScanApiClient>(options.client ?? createFetchScanApi());
-  const hashRef = useRef<HashFn>(options.hashFile ?? browserHashFile);
+  const hashRef = useRef<HashFn>(options.hashFile ?? defaultHashFile);
   const maxWaitSeconds = options.maxWaitSeconds ?? MAX_SCAN_WAIT_SECONDS;
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -269,24 +270,15 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
           return;
         }
         fileRef.current = null;
-        if (error instanceof EmptyFileError || error instanceof FileTooBigToHashError) {
-          dispatch({
-            type: 'FAIL',
-            errorKind: 'invalid_input',
-            message: 'Please check what you submitted and try again.',
-          });
-        } else if (error instanceof FileUnreadableError) {
-          dispatch({
-            type: 'FAIL',
-            errorKind: 'unreadable',
-            message: 'The file could not be read.',
-          });
-        } else if (!(error instanceof DOMException && error.name === 'AbortError')) {
-          dispatch({
-            type: 'FAIL',
-            errorKind: 'unknown',
-            message: 'Something went wrong. Please try again.',
-          });
+        const name = error instanceof Error ? error.name : '';
+        if (name === 'EmptyFileError') {
+          dispatch({ type: 'FAIL', errorKind: 'empty', message: '' });
+        } else if (name === 'FileTooBigToHashError') {
+          dispatch({ type: 'FAIL', errorKind: 'too_large', message: '' });
+        } else if (name === 'FileUnreadableError') {
+          dispatch({ type: 'FAIL', errorKind: 'unreadable', message: '' });
+        } else if (name !== 'AbortError') {
+          dispatch({ type: 'FAIL', errorKind: 'unknown', message: '' });
         }
       }
     })();
@@ -336,6 +328,14 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     });
   }
 
+  function rejectFile(reason: 'multiple' | 'folder'): void {
+    if (isActive()) {
+      return;
+    }
+    cancelAll();
+    dispatch({ type: 'FAIL', errorKind: reason, message: '' });
+  }
+
   function cancel(): void {
     if (stateRef.current.kind !== 'hashing' && stateRef.current.kind !== 'confirm_upload') {
       return;
@@ -381,5 +381,5 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     };
   }, [busyRemaining]);
 
-  return { state, submit, scanFile, confirmUpload, cancel, reset };
+  return { state, submit, scanFile, confirmUpload, rejectFile, cancel, reset };
 }

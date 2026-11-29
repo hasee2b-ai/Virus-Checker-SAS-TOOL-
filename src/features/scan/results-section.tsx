@@ -4,13 +4,19 @@ import { useEffect, useRef } from 'react';
 import { Section } from '@/components/section';
 import type { ScanResult } from '@/types';
 import { ResultsView } from './results-view';
+import type { ScanSubject } from './scan-machine';
 
 export interface ResultsSectionProps {
   readonly result: ScanResult;
-  readonly submittedUrl: string;
+  readonly subject: ScanSubject;
+  readonly uploaded: boolean;
 }
 
-export function ResultsSection({ result, submittedUrl }: ResultsSectionProps): React.JSX.Element {
+export function ResultsSection({
+  result,
+  subject,
+  uploaded,
+}: ResultsSectionProps): React.JSX.Element {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -31,7 +37,7 @@ export function ResultsSection({ result, submittedUrl }: ResultsSectionProps): R
       headingRef={headingRef}
       intro={<p>The verdict and details for your submission.</p>}
     >
-      <ResultsView result={result} submittedUrl={submittedUrl} />
+      <ResultsView result={result} subject={subject} uploaded={uploaded} />
     </Section>
   );
 }

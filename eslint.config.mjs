@@ -21,6 +21,7 @@ const eslintConfig = defineConfig([
     'vitest.config.mts',
     'tests/e2e/capture.mjs',
     'tests/e2e/first-load.mjs',
+    'tests/e2e/file-visual.mjs',
     'tests/e2e/visual-states.mjs',
   ]),
   {
@@ -61,6 +62,7 @@ const eslintConfig = defineConfig([
       'tests/unit/zero-engines.test.ts',
       'tests/unit/virus-total-client.test.ts',
       'tests/unit/use-scan.test.tsx',
+      'tests/e2e/file-scan.spec.ts',
     ],
     rules: {
       '@typescript-eslint/require-await': 'off',

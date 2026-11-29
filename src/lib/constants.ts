@@ -63,6 +63,7 @@ export const API_ROUTES = {
 } as const;
 
 export const VT_API_BASE_URL = 'https://www.virustotal.com/api/v3';
+export const VIRUSTOTAL_UPLOAD_URL = 'https://www.virustotal.com/gui/home/upload';
 export const VT_REPORT_BASE_URL = 'https://www.virustotal.com/gui/file';
 export const VT_URL_REPORT_BASE_URL = 'https://www.virustotal.com/gui/url';
 

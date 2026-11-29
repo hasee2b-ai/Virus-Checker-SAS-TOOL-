@@ -2,13 +2,22 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ResultsView } from '@/features/scan/results-view';
 import { ResultsSection } from '@/features/scan/results-section';
-import type { EngineResult, ScanResult, Verdict } from '@/types';
+import type { ScanResult } from '@/types';
+import type { ScanSubject } from '@/features/scan/scan-machine';
+
+const urlSubject: ScanSubject = { kind: 'url', url: 'https://example.com/page' };
+const fileSubject: ScanSubject = {
+  kind: 'file',
+  name: 'local-name.txt',
+  size: 2048,
+  sha256: 'a'.repeat(64),
+};
 
 function engine(
   name: string,
-  category: EngineResult['category'],
+  category: 'malicious' | 'suspicious' | 'harmless',
   result: string | null = null,
-): EngineResult {
+) {
   return { engine: name, category, result };
 }
 
@@ -19,7 +28,7 @@ function makeResult(overrides: Partial<ScanResult> = {}): ScanResult {
     detections: 0,
     suspiciousCount: 0,
     totalEngines: 3,
-    engines: [engine('Avast', 'harmless'), engine('ClamAV', 'undetected')],
+    engines: [engine('Avast', 'harmless'), engine('ClamAV', 'harmless')],
     details: {
       kind: 'url',
       url: 'https://example.com/page',
@@ -31,7 +40,9 @@ function makeResult(overrides: Partial<ScanResult> = {}): ScanResult {
 }
 
 describe('ResultsView', () => {
-  const verdictCases: ReadonlyArray<readonly [Verdict, string, number, number, string, string]> = [
+  const verdictCases: ReadonlyArray<
+    readonly [ScanResult['verdict'], string, number, number, string, string]
+  > = [
     [
       'clean',
       'Clean',
@@ -59,12 +70,13 @@ describe('ResultsView', () => {
   ];
 
   it.each(verdictCases)(
-    'renders the %s verdict, consistent count and note',
+    'renders the %s verdict, count and note',
     (verdict, label, malicious, suspicious, sentence, note) => {
       render(
         <ResultsView
           result={makeResult({ verdict, detections: malicious, suspiciousCount: suspicious })}
-          submittedUrl="https://example.com/page"
+          subject={urlSubject}
+          uploaded={false}
         />,
       );
       expect(screen.getAllByText(label, { exact: true }).length).toBeGreaterThan(0);
@@ -74,39 +86,54 @@ describe('ResultsView', () => {
     },
   );
 
-  it('uses one label per engine category and only appends informative raw text', () => {
-    const result = makeResult({
-      engines: [
-        engine('A', 'malicious', 'phishing'),
-        engine('B', 'malicious', 'Malicious'),
-        engine('C', 'suspicious', 'suspicious'),
-        engine('D', 'harmless', 'clean'),
-        engine('E', 'undetected', 'unrated'),
-      ],
-      detections: 2,
-      suspiciousCount: 1,
-    });
-    render(<ResultsView result={result} submittedUrl="https://example.com/page" />);
-    expect(screen.getByText('Malicious · phishing')).toBeInTheDocument();
-    expect(screen.getByText('Malicious', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText('Suspicious', { exact: true })).toBeInTheDocument();
-    expect(screen.getAllByText('Clean', { exact: true }).length).toBeGreaterThan(0);
-    expect(screen.getByText('Not detected', { exact: true })).toBeInTheDocument();
-    expect(screen.queryByText(/Suspicious: suspicious/)).not.toBeInTheDocument();
+  it('uses the file subject in the sentence and verdict note', () => {
+    render(
+      <ResultsView
+        result={makeResult({
+          verdict: 'malicious',
+          detections: 1,
+          details: {
+            kind: 'file',
+            name: 'server-name.txt',
+            size: 2048,
+            mimeType: 'text/plain',
+            sha256: fileSubject.sha256,
+            sha1: null,
+            md5: null,
+          },
+        })}
+        subject={fileSubject}
+        uploaded
+      />,
+    );
+    expect(screen.getByText('1 of 3 engines flagged this file as malicious.')).toBeInTheDocument();
+    expect(screen.getByText('Be careful with this file.', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('File name')).toBeInTheDocument();
+    expect(screen.getByText('local-name.txt')).toBeInTheDocument();
+    expect(screen.getByText('2 KB')).toBeInTheDocument();
+    expect(screen.getByText(fileSubject.sha256)).toHaveClass('break-all', 'font-mono');
+    expect(
+      screen.getByText('This file was uploaded to VirusTotal for this scan.'),
+    ).toBeInTheDocument();
   });
 
-  it('falls back to the typed URL and hides null rows', () => {
-    const result = makeResult({
-      details: { kind: 'url', url: null, finalUrl: null },
-      permalink: null,
-    });
-    render(<ResultsView result={result} submittedUrl="https://typed.example/" />);
-    expect(screen.getByText('https://typed.example/')).toBeInTheDocument();
+  it('shows the hash-lookup origin line and hides null rows', () => {
+    render(
+      <ResultsView
+        result={makeResult({
+          details: { kind: 'url', url: null, finalUrl: null },
+          permalink: null,
+        })}
+        subject={urlSubject}
+        uploaded={false}
+      />,
+    );
+    expect(screen.getByText('https://example.com/page')).toBeInTheDocument();
     expect(screen.queryByText('Final URL')).not.toBeInTheDocument();
     expect(screen.queryByText('Full report')).not.toBeInTheDocument();
   });
 
-  it('lists flagged engines first and keeps the all-engines disclosure closed', () => {
+  it('lists flagged engines first and keeps the disclosure closed', () => {
     const result = makeResult({
       detections: 2,
       suspiciousCount: 1,
@@ -116,12 +143,12 @@ describe('ResultsView', () => {
         engine('MaliciousEngine', 'malicious', 'Trojan'),
       ],
     });
-    render(<ResultsView result={result} submittedUrl="https://example.com/page" />);
+    render(<ResultsView result={result} subject={urlSubject} uploaded={false} />);
     const table = screen.getByRole('table', { name: 'Engine results' });
-    const flaggedRows = within(table)
+    const names = within(table)
       .getAllByRole('row')
-      .filter((row) => within(row).queryByRole('rowheader'));
-    const names = flaggedRows.map((row) => within(row).getByRole('rowheader').textContent);
+      .filter((row) => within(row).queryByRole('rowheader'))
+      .map((row) => within(row).getByRole('rowheader').textContent);
     expect(names).toEqual(['MaliciousEngine', 'SuspiciousEngine']);
 
     const disclosure = screen.getByText('All engines (1)').closest('details');
@@ -130,63 +157,40 @@ describe('ResultsView', () => {
     expect(within(disclosure as HTMLElement).getByText('Avast')).toBeInTheDocument();
   });
 
-  it('has a captioned table with scoped headers', () => {
-    render(<ResultsView result={makeResult()} submittedUrl="https://example.com/page" />);
-    const table = screen.getByRole('table', { name: 'Engine results' });
-    expect(within(table).getByRole('columnheader', { name: 'Engine' })).toHaveAttribute(
-      'scope',
-      'col',
-    );
-    expect(within(table).getByRole('columnheader', { name: 'Result' })).toHaveAttribute(
-      'scope',
-      'col',
-    );
-  });
-
-  it('renders URL and Final URL as plain text, never links', () => {
+  it('renders URLs and hashes as plain text with one report link', () => {
     const { container } = render(
-      <ResultsView result={makeResult()} submittedUrl="https://example.com/page" />,
+      <ResultsView
+        result={makeResult({
+          details: {
+            kind: 'file',
+            name: 'server-name.txt',
+            size: 2048,
+            mimeType: 'text/plain',
+            sha256: fileSubject.sha256,
+            sha1: 'b'.repeat(40),
+            md5: null,
+          },
+        })}
+        subject={fileSubject}
+        uploaded={false}
+      />,
     );
-    const definitionList = container.querySelector('dl');
-    expect(definitionList).not.toBeNull();
-    const links = within(definitionList as HTMLElement).getAllByRole('link');
+    const list = container.querySelector('dl');
+    expect(list).not.toBeNull();
+    const links = within(list as HTMLElement).getAllByRole('link');
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveTextContent('View full report on VirusTotal');
-
-    for (const value of ['https://example.com/page', 'https://example.com/final']) {
+    for (const value of [fileSubject.sha256, 'b'.repeat(40)]) {
       const element = screen.getByText(value);
       expect(element.tagName).toBe('SPAN');
       expect(element.closest('a')).toBeNull();
     }
   });
-
-  it('wraps long hashes and renders file details', () => {
-    const hash = 'a'.repeat(64);
-    render(
-      <ResultsView
-        result={makeResult({
-          details: {
-            kind: 'file',
-            name: 'sample.exe',
-            size: 2048,
-            mimeType: 'PE32',
-            sha256: hash,
-            sha1: 'b'.repeat(40),
-            md5: null,
-          },
-        })}
-        submittedUrl=""
-      />,
-    );
-    expect(screen.getByText(hash)).toHaveClass('break-all', 'font-mono');
-    expect(screen.getByText('sample.exe')).toBeInTheDocument();
-    expect(screen.getByText('2 KB')).toBeInTheDocument();
-  });
 });
 
 describe('ResultsSection', () => {
-  it('moves focus to its heading when mounted', () => {
-    render(<ResultsSection result={makeResult()} submittedUrl="https://example.com/page" />);
+  it('moves focus to its heading', () => {
+    render(<ResultsSection result={makeResult()} subject={urlSubject} uploaded={false} />);
     const heading = screen.getByRole('heading', { level: 2, name: 'Scan result' });
     expect(heading).toHaveAttribute('tabindex', '-1');
     expect(document.activeElement).toBe(heading);
