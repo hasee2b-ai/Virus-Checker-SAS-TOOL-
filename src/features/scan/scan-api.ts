@@ -44,7 +44,7 @@ export type UploadOutcome =
 
 export interface ScanApiClient {
   submitUrl(url: string, signal?: AbortSignal): Promise<SubmitOutcome>;
-  lookupFile(sha256: string, signal?: AbortSignal): Promise<LookupOutcome>;
+  lookupByHash(hash: string, signal?: AbortSignal): Promise<LookupOutcome>;
   uploadFile(file: File, signal?: AbortSignal): Promise<UploadOutcome>;
   getAnalysis(id: string, signal?: AbortSignal): Promise<AnalysisOutcome>;
 }
@@ -147,8 +147,8 @@ export function createFetchScanApi(fetchFn: FetchFn = fetch): ScanApiClient {
       return { kind: 'failure', failure: { kind: 'unknown', message: MESSAGES.unknown } };
     },
 
-    async lookupFile(sha256, signal): Promise<LookupOutcome> {
-      const result = await request(`${API_ROUTES.files}/${encodeURIComponent(sha256)}`, {
+    async lookupByHash(hash, signal): Promise<LookupOutcome> {
+      const result = await request(`${API_ROUTES.files}/${encodeURIComponent(hash)}`, {
         method: 'GET',
         signal,
       });

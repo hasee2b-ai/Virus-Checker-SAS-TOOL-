@@ -61,7 +61,7 @@ describe('zero-engine safety', () => {
     await expect(client.getFileReport(HASH)).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it('lookupFile treats a zero-engine report as not_found and caches it briefly', async () => {
+  it('lookupByHash treats a zero-engine report as not_found and caches it briefly', async () => {
     let now = 0;
     const cache = new InMemoryCacheStore({ now: () => now, maxEntries: 100 });
     const provider = {
@@ -78,12 +78,12 @@ describe('zero-engine safety', () => {
       hashFn: async () => HASH,
     });
 
-    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'not_found' });
-    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'not_found' });
+    await expect(service.lookupByHash(HASH)).resolves.toEqual({ kind: 'not_found' });
+    await expect(service.lookupByHash(HASH)).resolves.toEqual({ kind: 'not_found' });
     expect(provider.getFileReport).toHaveBeenCalledTimes(1);
 
     now = 31_000;
-    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'not_found' });
+    await expect(service.lookupByHash(HASH)).resolves.toEqual({ kind: 'not_found' });
     expect(provider.getFileReport).toHaveBeenCalledTimes(2);
   });
 

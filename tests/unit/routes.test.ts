@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { GET as getFileRoute } from '@/app/api/files/[sha256]/route';
+import { GET as getFileRoute } from '@/app/api/files/[hash]/route';
 import { GET as getAnalysisRoute } from '@/app/api/analysis/[id]/route';
 import { POST as postUrlRoute } from '@/app/api/urls/route';
 import { getConfiguredServerInfrastructure } from '@/server/container';
@@ -34,7 +34,7 @@ const result: ScanResult = {
 };
 
 const mockedInfra = vi.mocked(getConfiguredServerInfrastructure);
-let lookupFile: MockInstance;
+let lookupByHash: MockInstance;
 let submitUrl: MockInstance;
 let getAnalysis: MockInstance;
 
@@ -81,14 +81,14 @@ function assertNoStore(response: Response): void {
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  lookupFile = vi.fn().mockResolvedValue({ kind: 'found', result });
+  lookupByHash = vi.fn().mockResolvedValue({ kind: 'found', result });
   submitUrl = vi.fn().mockResolvedValue({ kind: 'queued', analysisId: ID, pollAfterSeconds: 15 });
   getAnalysis = vi
     .fn()
     .mockResolvedValue({ kind: 'pending', status: 'queued', pollAfterSeconds: 15 });
   mockedInfra.mockReset();
   mockedInfra.mockReturnValue({
-    scanService: { lookupFile, submitUrl, getAnalysis },
+    scanService: { lookupByHash, submitUrl, getAnalysis },
     ipLimiters: { lookup: limiter(10), submit: limiter(10), poll: limiter(10) },
   } as unknown as ServerInfrastructure);
 });
@@ -96,25 +96,43 @@ beforeEach(() => {
 describe('API routes: validation', () => {
   it('returns a cached file report', async () => {
     const response = await getFileRoute(request('/api/files'), {
-      params: Promise.resolve({ sha256: HASH.toUpperCase() }),
+      params: Promise.resolve({ hash: HASH.toUpperCase() }),
     });
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ kind: 'found', result });
-    expect(lookupFile).toHaveBeenCalledWith(HASH);
+    expect(lookupByHash).toHaveBeenCalledWith(HASH);
     assertNoStore(response);
   });
 
-  it.each(['nope', 'g'.repeat(64), 'a'.repeat(65), 'a'.repeat(63)])(
-    'rejects invalid hash %s without calling the service',
-    async (sha256) => {
-      const response = await getFileRoute(request('/api/files'), {
-        params: Promise.resolve({ sha256 }),
-      });
-      expect(response.status).toBe(400);
-      expect(lookupFile).not.toHaveBeenCalled();
-      assertNoStore(response);
-    },
-  );
+  it.each([
+    ['a'.repeat(32), 32],
+    ['B'.repeat(40), 40],
+    ['C'.repeat(64), 64],
+  ])('accepts %i-hex hash %s in either case', async (hash, length) => {
+    const response = await getFileRoute(request('/api/files'), {
+      params: Promise.resolve({ hash }),
+    });
+    expect(response.status).toBe(200);
+    expect(lookupByHash).toHaveBeenCalledWith(hash.toLowerCase());
+    expect(hash.length).toBe(length);
+  });
+
+  it.each([
+    'nope',
+    'g'.repeat(64),
+    'a'.repeat(65),
+    'a'.repeat(63),
+    '0x' + 'a'.repeat(62),
+    '%2Fetc%2Fpasswd',
+    '..',
+  ])('rejects invalid hash %s without calling the service', async (sha256) => {
+    const response = await getFileRoute(request('/api/files'), {
+      params: Promise.resolve({ hash: sha256 }),
+    });
+    expect(response.status).toBe(400);
+    expect(lookupByHash).not.toHaveBeenCalled();
+    assertNoStore(response);
+  });
 
   it.each([
     ['wrong content type', jsonPost({ url: 'https://example.com' }, 'text/plain')],
@@ -192,21 +210,21 @@ describe('API routes: analysis id shapes', () => {
 describe('API routes: throttling and errors', () => {
   it('rate-limits per IP before touching the service', async () => {
     mockedInfra.mockReturnValue({
-      scanService: { lookupFile, submitUrl, getAnalysis },
+      scanService: { lookupByHash, submitUrl, getAnalysis },
       ipLimiters: { lookup: limiter(1), submit: limiter(10), poll: limiter(10) },
     } as unknown as ServerInfrastructure);
 
     const first = await getFileRoute(request('/api/files'), {
-      params: Promise.resolve({ sha256: HASH }),
+      params: Promise.resolve({ hash: HASH }),
     });
     const second = await getFileRoute(request('/api/files'), {
-      params: Promise.resolve({ sha256: HASH }),
+      params: Promise.resolve({ hash: HASH }),
     });
 
     expect(first.status).toBe(200);
     expect(second.status).toBe(429);
     expect(second.headers.get('retry-after')).toBeTruthy();
-    expect(lookupFile).toHaveBeenCalledTimes(1);
+    expect(lookupByHash).toHaveBeenCalledTimes(1);
     assertNoStore(second);
   });
 
@@ -218,9 +236,9 @@ describe('API routes: throttling and errors', () => {
     [new NotFoundError(), 404],
     [new Error(`x-apikey: ${KEY_SECRET} at line 42`), 500],
   ])('maps %s to status %i with a generic body', async (error, status) => {
-    lookupFile.mockRejectedValue(error);
+    lookupByHash.mockRejectedValue(error);
     const response = await getFileRoute(request('/api/files'), {
-      params: Promise.resolve({ sha256: HASH }),
+      params: Promise.resolve({ hash: HASH }),
     });
 
     expect(response.status).toBe(status);
@@ -231,9 +249,9 @@ describe('API routes: throttling and errors', () => {
   });
 
   it('adds Retry-After for upstream rate limits', async () => {
-    lookupFile.mockRejectedValue(new RateLimitedError(7));
+    lookupByHash.mockRejectedValue(new RateLimitedError(7));
     const response = await getFileRoute(request('/api/files'), {
-      params: Promise.resolve({ sha256: HASH }),
+      params: Promise.resolve({ hash: HASH }),
     });
     expect(response.headers.get('retry-after')).toBe('7');
     await expect(response.json()).resolves.toMatchObject({
@@ -242,9 +260,9 @@ describe('API routes: throttling and errors', () => {
   });
 
   it.each([401, 403] as const)('maps a VirusTotal %i to a generic 503', async (status) => {
-    lookupFile.mockRejectedValue(new AuthenticationError(status));
+    lookupByHash.mockRejectedValue(new AuthenticationError(status));
     const response = await getFileRoute(request('/api/files'), {
-      params: Promise.resolve({ sha256: HASH }),
+      params: Promise.resolve({ hash: HASH }),
     });
 
     expect(response.status).toBe(503);
@@ -262,7 +280,7 @@ describe('API routes: throttling and errors', () => {
       throw new ServerNotConfiguredError();
     });
     const response = await getFileRoute(request('/api/files'), {
-      params: Promise.resolve({ sha256: HASH }),
+      params: Promise.resolve({ hash: HASH }),
     });
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({

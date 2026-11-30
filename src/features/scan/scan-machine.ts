@@ -1,8 +1,10 @@
 import { UPLOAD_MAX_BYTES } from '@/lib/constants';
+import type { HashAlgorithm } from '@/lib/scan-query';
 import type { AnalysisStatus, ScanResult } from '@/types';
 
 export type ScanSubject =
   | { readonly kind: 'url'; readonly url: string }
+  | { readonly kind: 'hash'; readonly hash: string; readonly algorithm: HashAlgorithm }
   | {
       readonly kind: 'file';
       readonly name: string;
@@ -37,6 +39,8 @@ export type ScanState =
       readonly size: number;
       readonly sha256: string;
     }
+  | { readonly kind: 'checking_hash'; readonly hash: string; readonly algorithm: HashAlgorithm }
+  | { readonly kind: 'hash_not_found'; readonly hash: string; readonly algorithm: HashAlgorithm }
   | {
       readonly kind: 'confirm_upload';
       readonly file: File;
@@ -77,6 +81,7 @@ export type ScanState =
 
 export type ScanEvent =
   | { readonly type: 'SUBMIT_URL'; readonly url: string }
+  | { readonly type: 'SUBMIT_HASH'; readonly hash: string; readonly algorithm: HashAlgorithm }
   | {
       readonly type: 'SUBMIT_FILE';
       readonly file: File;
@@ -89,6 +94,8 @@ export type ScanEvent =
   | { readonly type: 'LOOKUP_FOUND'; readonly result: ScanResult }
   | { readonly type: 'LOOKUP_NOT_FOUND'; readonly file: File }
   | { readonly type: 'LOOKUP_BUSY'; readonly retryAfterSeconds: number }
+  | { readonly type: 'HASH_LOOKUP_FOUND'; readonly result: ScanResult }
+  | { readonly type: 'HASH_LOOKUP_NOT_FOUND' }
   | { readonly type: 'CONFIRM' }
   | {
       readonly type: 'UPLOAD_QUEUED';
@@ -128,8 +135,12 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
     case 'done':
     case 'error':
     case 'too_large':
+    case 'hash_not_found':
       if (event.type === 'SUBMIT_URL') {
         return { kind: 'submitting' };
+      }
+      if (event.type === 'SUBMIT_HASH') {
+        return { kind: 'checking_hash', hash: event.hash, algorithm: event.algorithm };
       }
       if (event.type === 'SUBMIT_FILE') {
         return { kind: 'hashing', name: event.name, size: event.size, progress: 0 };
@@ -191,6 +202,26 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
             };
       }
       if (event.type === 'LOOKUP_BUSY') {
+        return { kind: 'busy', retryAfterSeconds: event.retryAfterSeconds };
+      }
+      if (event.type === 'FAIL') {
+        return { kind: 'error', error: { kind: event.errorKind, message: event.message } };
+      }
+      return state;
+
+    case 'checking_hash':
+      if (event.type === 'HASH_LOOKUP_FOUND') {
+        return {
+          kind: 'done',
+          result: event.result,
+          subject: { kind: 'hash', hash: state.hash, algorithm: state.algorithm },
+          uploaded: false,
+        };
+      }
+      if (event.type === 'HASH_LOOKUP_NOT_FOUND') {
+        return { kind: 'hash_not_found', hash: state.hash, algorithm: state.algorithm };
+      }
+      if (event.type === 'LOOKUP_BUSY' || event.type === 'SUBMIT_BUSY') {
         return { kind: 'busy', retryAfterSeconds: event.retryAfterSeconds };
       }
       if (event.type === 'FAIL') {
@@ -260,6 +291,9 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
       }
       if (event.type === 'SUBMIT_FILE' && state.retryAfterSeconds === 0) {
         return { kind: 'hashing', name: event.name, size: event.size, progress: 0 };
+      }
+      if (event.type === 'SUBMIT_HASH' && state.retryAfterSeconds === 0) {
+        return { kind: 'checking_hash', hash: event.hash, algorithm: event.algorithm };
       }
       return event.type === 'RESET' ? { kind: 'idle' } : state;
 

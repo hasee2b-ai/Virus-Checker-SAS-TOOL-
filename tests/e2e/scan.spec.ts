@@ -20,8 +20,8 @@ const maliciousResult = {
 };
 
 async function submit(page: Page): Promise<void> {
-  await page.getByLabel('URL to scan').fill('https://example.com/page');
-  await page.getByRole('button', { name: 'Scan URL' }).click();
+  await page.getByLabel('URL or file hash').fill('https://example.com/page');
+  await page.getByRole('button', { name: 'Check' }).click();
 }
 
 test('submit, poll and render the verdict with engines', async ({ page }) => {

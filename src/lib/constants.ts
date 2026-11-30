@@ -5,6 +5,8 @@ export const APP_NAME = 'Clearscan';
 
 export const LIMITS = {
   sha256HexLength: 64,
+  md5HexLength: 32,
+  sha1HexLength: 40,
   maxUrlLength: 2048,
   /** Sane cap for VirusTotal analysis IDs (documented IDs are far shorter). */
   maxAnalysisIdLength: 256,

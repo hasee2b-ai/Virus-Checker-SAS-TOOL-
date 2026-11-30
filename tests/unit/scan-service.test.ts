@@ -84,11 +84,38 @@ describe('ScanService', () => {
     await cache.set(cacheKeys.fileReport(HASH), fileResult, 3600);
     const provider = makeProvider();
 
-    await expect(makeService(provider).lookupFile(HASH)).resolves.toEqual({
+    await expect(makeService(provider).lookupByHash(HASH)).resolves.toEqual({
       kind: 'found',
       result: fileResult,
     });
     expect(provider.getFileReport).not.toHaveBeenCalled();
+  });
+
+  it('caches a found report under sha256, md5 and sha1 aliases', async () => {
+    const md5 = 'c'.repeat(32);
+    const sha1 = 'b'.repeat(40);
+    const reported: ScanResult = {
+      ...fileResult,
+      details: {
+        kind: 'file',
+        name: 'sample.txt',
+        size: 12,
+        mimeType: 'text/plain',
+        sha256: HASH,
+        sha1,
+        md5,
+      },
+    };
+    const getFileReport = vi.fn().mockResolvedValue(reported);
+    const provider = makeProvider({ getFileReport });
+    const service = makeService(provider);
+
+    await expect(service.lookupByHash(md5)).resolves.toEqual({ kind: 'found', result: reported });
+    await expect(service.lookupByHash(sha1)).resolves.toEqual({ kind: 'found', result: reported });
+    await expect(service.lookupByHash(HASH)).resolves.toEqual({ kind: 'found', result: reported });
+
+    expect(getFileReport).toHaveBeenCalledTimes(1);
+    expect(getFileReport).toHaveBeenCalledWith(md5);
   });
 
   it('coalesces concurrent identical lookups into one upstream call', async () => {
@@ -100,7 +127,11 @@ describe('ScanService', () => {
     const provider = makeProvider({ getFileReport });
     const service = makeService(provider);
 
-    const calls = [service.lookupFile(HASH), service.lookupFile(HASH), service.lookupFile(HASH)];
+    const calls = [
+      service.lookupByHash(HASH),
+      service.lookupByHash(HASH),
+      service.lookupByHash(HASH),
+    ];
     release(fileResult);
     const results = await Promise.all(calls);
 
@@ -120,12 +151,15 @@ describe('ScanService', () => {
     const provider = makeProvider({ getFileReport });
     const service = makeService(provider);
 
-    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'not_found' });
-    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'not_found' });
+    await expect(service.lookupByHash(HASH)).resolves.toEqual({ kind: 'not_found' });
+    await expect(service.lookupByHash(HASH)).resolves.toEqual({ kind: 'not_found' });
     expect(getFileReport).toHaveBeenCalledTimes(1);
 
     now = 31_000;
-    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'found', result: fileResult });
+    await expect(service.lookupByHash(HASH)).resolves.toEqual({
+      kind: 'found',
+      result: fileResult,
+    });
     expect(getFileReport).toHaveBeenCalledTimes(2);
   });
 
@@ -175,7 +209,10 @@ describe('ScanService', () => {
     now = 16_000;
 
     await service.getAnalysis(ID);
-    await expect(service.lookupFile(HASH)).resolves.toEqual({ kind: 'found', result: fileResult });
+    await expect(service.lookupByHash(HASH)).resolves.toEqual({
+      kind: 'found',
+      result: fileResult,
+    });
     expect(provider.getFileReport).not.toHaveBeenCalled();
   });
 
@@ -183,7 +220,7 @@ describe('ScanService', () => {
     await cache.set(cacheKeys.fileReport(HASH), { broken: true }, 3600);
     const provider = makeProvider();
 
-    await expect(makeService(provider).lookupFile(HASH)).resolves.toEqual({
+    await expect(makeService(provider).lookupByHash(HASH)).resolves.toEqual({
       kind: 'found',
       result: fileResult,
     });
@@ -205,13 +242,13 @@ describe('ScanService', () => {
     });
     const service = makeService(provider);
 
-    await expect(service.lookupFile(HASH)).rejects.toBe(error);
+    await expect(service.lookupByHash(HASH)).rejects.toBe(error);
     await expect(service.getAnalysis(ID)).rejects.toBe(error);
   });
 
   it('rejects malformed input in the service too', async () => {
     const service = makeService(makeProvider());
-    await expect(service.lookupFile('nope')).rejects.toMatchObject({ code: 'invalid_input' });
+    await expect(service.lookupByHash('nope')).rejects.toMatchObject({ code: 'invalid_input' });
     await expect(service.submitUrl('ftp://example.com')).rejects.toMatchObject({
       code: 'invalid_input',
     });

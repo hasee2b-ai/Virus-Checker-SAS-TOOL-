@@ -1,4 +1,4 @@
-import { isSha256 } from '@/lib/validation';
+import { isHashQuery } from '@/lib/scan-query';
 import { getConfiguredServerInfrastructure } from '@/server/container';
 import { badRequest, limitRequest, noStoreJson, toErrorResponse } from '../../_shared/respond';
 
@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 interface RouteContext {
-  readonly params: Promise<{ sha256: string }>;
+  readonly params: Promise<{ hash: string }>;
 }
 
 export async function GET(request: Request, context: RouteContext): Promise<Response> {
@@ -17,20 +17,25 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       return limited;
     }
 
-    const sha256 = (await context.params).sha256.trim().toLowerCase();
-    if (!isSha256(sha256)) {
+    let hash: string;
+    try {
+      hash = decodeURIComponent((await context.params).hash).trim();
+    } catch {
+      return badRequest('Invalid file hash.');
+    }
+    if (!isHashQuery(hash)) {
       return badRequest('Invalid file hash.');
     }
 
-    const outcome = await infrastructure.scanService.lookupFile(sha256);
+    const outcome = await infrastructure.scanService.lookupByHash(hash.toLowerCase());
     if (outcome.kind === 'not_found') {
       return noStoreJson(
-        { error: { code: 'not_found', message: 'No report found for this file.' } },
+        { error: { code: 'not_found', message: 'No report found for this hash.' } },
         404,
       );
     }
     return noStoreJson({ kind: 'found', result: outcome.result });
   } catch (error: unknown) {
-    return toErrorResponse(error, 'GET /api/files/[sha256]');
+    return toErrorResponse(error, 'GET /api/files/[hash]');
   }
 }

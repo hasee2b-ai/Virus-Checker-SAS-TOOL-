@@ -134,7 +134,7 @@ describe('fetch ScanApiClient', () => {
 
     it('maps a found report and the path', async () => {
       const { client, fetchFn } = clientReturning(json({ kind: 'found', result }));
-      await expect(client.lookupFile(HASH)).resolves.toEqual({ kind: 'found', result });
+      await expect(client.lookupByHash(HASH)).resolves.toEqual({ kind: 'found', result });
       expect(fetchFn.mock.calls[0]?.[0]).toBe(`/api/files/${HASH}`);
     });
 
@@ -142,10 +142,10 @@ describe('fetch ScanApiClient', () => {
       const notFound = clientReturning(
         json({ error: { code: 'not_found', message: 'no report' } }, 404),
       );
-      await expect(notFound.client.lookupFile(HASH)).resolves.toEqual({ kind: 'not_found' });
+      await expect(notFound.client.lookupByHash(HASH)).resolves.toEqual({ kind: 'not_found' });
 
       const malformed = clientReturning(json({ kind: 'surprise' }));
-      await expect(malformed.client.lookupFile(HASH)).resolves.toMatchObject({
+      await expect(malformed.client.lookupByHash(HASH)).resolves.toMatchObject({
         kind: 'failure',
         failure: { kind: 'unknown' },
       });
@@ -165,7 +165,7 @@ describe('fetch ScanApiClient', () => {
             'retry-after': '3',
           }),
         );
-        const outcome = await client.lookupFile(HASH);
+        const outcome = await client.lookupByHash(HASH);
         expect(outcome).toMatchObject({ kind: 'failure', failure: { kind } });
       },
     );

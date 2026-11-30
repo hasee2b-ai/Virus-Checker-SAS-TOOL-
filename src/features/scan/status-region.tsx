@@ -19,7 +19,10 @@ function liveText(state: ScanState): string {
     case 'hashing':
       return scanCopy.hashing(state.name);
     case 'checking':
+    case 'checking_hash':
       return scanCopy.checking;
+    case 'hash_not_found':
+      return scanCopy.hashNotFound;
     case 'uploading':
       return scanCopy.uploading(state.name);
     case 'scanning':

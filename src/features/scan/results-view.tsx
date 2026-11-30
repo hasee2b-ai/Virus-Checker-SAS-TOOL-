@@ -76,7 +76,9 @@ export function ResultsView({ result, subject, uploaded }: ResultsViewProps): Re
         {details.kind === 'url' && details.finalUrl !== null
           ? row('Final URL', details.finalUrl, true)
           : null}
-        {subject.kind === 'file' ? row('File name', subject.name) : null}
+        {details.kind === 'file' && details.name && details.name !== 'file'
+          ? row('File name', details.name)
+          : null}
         {details.kind === 'file' ? (
           <>
             {row('Size', formatBytes(details.size))}
@@ -103,11 +105,13 @@ export function ResultsView({ result, subject, uploaded }: ResultsViewProps): Re
       </dl>
 
       <p className="mt-3 text-small text-muted">
-        {subject.kind === 'file'
-          ? uploaded
-            ? scanCopy.uploadedForScan
-            : scanCopy.foundByHash
-          : ''}
+        {subject.kind === 'hash'
+          ? scanCopy.foundByHashLookup
+          : subject.kind === 'file'
+            ? uploaded
+              ? scanCopy.uploadedForScan
+              : scanCopy.foundByHash
+            : ''}
       </p>
 
       <table className="mt-8 w-full table-fixed border-collapse text-left">

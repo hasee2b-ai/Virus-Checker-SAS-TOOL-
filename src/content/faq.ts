@@ -12,7 +12,13 @@ export const faqItems: readonly FaqItem[] = [
     id: 'what',
     question: 'What does Clearscan check?',
     answer:
-      'It checks files and web addresses against reports from VirusTotal’s public API. For a file, your browser hashes it first; only files unknown to VirusTotal can be uploaded.',
+      'It checks files, file hashes and web addresses against reports from VirusTotal’s public API. You can paste an MD5, SHA-1 or SHA-256 hash for a direct lookup. For a file, your browser hashes it first; only files unknown to VirusTotal can be uploaded.',
+  },
+  {
+    id: 'hash',
+    question: 'Can I look up a file hash?',
+    answer:
+      'Yes. Paste an MD5, SHA-1 or SHA-256 hash into the box and we ask VirusTotal for an existing report. If there is none, we cannot scan it because we do not have the file. Domains, IP addresses and free-text search are not supported.',
   },
   {
     id: 'clean',

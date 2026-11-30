@@ -30,19 +30,19 @@ describe('error message placement', () => {
       const { container } = render(<ScanPanel />);
 
       expect(screen.getAllByText(message)).toHaveLength(1);
-      const input = screen.getByRole('textbox', { name: 'URL to scan' });
+      const input = screen.getByRole('textbox', { name: 'URL or file hash' });
       const live = container.querySelector('[aria-live]');
 
       if (placement === 'inline') {
-        expect(input).toHaveAttribute('aria-describedby', 'scan-url-error');
-        expect(document.getElementById('scan-url-error')).toHaveTextContent(message);
+        expect(input).toHaveAttribute('aria-describedby', 'scan-query-error');
+        expect(document.getElementById('scan-query-error')).toHaveTextContent(message);
         expect(live?.textContent).toBe('');
         expect(container.querySelector('[role="alert"]')).toBe(
-          document.getElementById('scan-url-error'),
+          document.getElementById('scan-query-error'),
         );
       } else {
         expect(input).not.toHaveAttribute('aria-describedby');
-        expect(document.getElementById('scan-url-error')).toBeNull();
+        expect(document.getElementById('scan-query-error')).toBeNull();
         expect(live).toHaveAttribute('role', 'alert');
         expect(live).toHaveTextContent(message);
       }

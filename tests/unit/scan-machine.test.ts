@@ -68,6 +68,17 @@ const errored: ScanState = {
   error: { kind: 'unavailable', message: 'The scan service is unavailable.' },
 };
 const busy: ScanState = { kind: 'busy', retryAfterSeconds: 4 };
+const hashSubject = { kind: 'hash' as const, hash: 'a'.repeat(64), algorithm: 'sha256' as const };
+const checkingHash: ScanState = {
+  kind: 'checking_hash',
+  hash: hashSubject.hash,
+  algorithm: hashSubject.algorithm,
+};
+const hashNotFound: ScanState = {
+  kind: 'hash_not_found',
+  hash: hashSubject.hash,
+  algorithm: hashSubject.algorithm,
+};
 
 const transitions: ReadonlyArray<readonly [string, ScanState, ScanEvent, ScanState]> = [
   ['idle + SUBMIT_URL', idle, { type: 'SUBMIT_URL', url: 'https://example.com/' }, submitting],
@@ -111,6 +122,31 @@ const transitions: ReadonlyArray<readonly [string, ScanState, ScanEvent, ScanSta
     { kind: 'too_large', name: 'sample.txt', size: UPLOAD_MAX_BYTES + 1, sha256: 'a'.repeat(64) },
   ],
   ['checking + LOOKUP_BUSY', checking, { type: 'LOOKUP_BUSY', retryAfterSeconds: 4 }, busy],
+  ['idle + SUBMIT_HASH', idle, { type: 'SUBMIT_HASH', ...hashSubject }, checkingHash],
+  [
+    'checking_hash + HASH_LOOKUP_FOUND',
+    checkingHash,
+    { type: 'HASH_LOOKUP_FOUND', result },
+    { kind: 'done', result, subject: hashSubject, uploaded: false },
+  ],
+  [
+    'checking_hash + HASH_LOOKUP_NOT_FOUND',
+    checkingHash,
+    { type: 'HASH_LOOKUP_NOT_FOUND' },
+    hashNotFound,
+  ],
+  [
+    'checking_hash + LOOKUP_BUSY',
+    checkingHash,
+    { type: 'LOOKUP_BUSY', retryAfterSeconds: 4 },
+    busy,
+  ],
+  [
+    'hash_not_found + SUBMIT_URL',
+    hashNotFound,
+    { type: 'SUBMIT_URL', url: 'https://example.com/' },
+    submitting,
+  ],
   ['confirm_upload + CONFIRM', confirm, { type: 'CONFIRM' }, uploading],
   ['confirm_upload + CANCEL', confirm, { type: 'CANCEL' }, idle],
   [
@@ -171,6 +207,10 @@ const ignored: ReadonlyArray<readonly [string, ScanState, ScanEvent]> = [
   ['scanning + SUBMIT_URL', scanning, { type: 'SUBMIT_URL', url: 'https://example.com/' }],
   ['scanning + SUBMIT_FILE', scanning, { type: 'SUBMIT_FILE', file, name: 'a', size: 1 }],
   ['busy + PENDING', busy, { type: 'PENDING', status: 'queued', pollAfterSeconds: 15 }],
+  ['checking_hash + CONFIRM', checkingHash, { type: 'CONFIRM' }],
+  ['checking_hash + LOOKUP_NOT_FOUND', checkingHash, { type: 'LOOKUP_NOT_FOUND', file }],
+  ['checking_hash + SUBMIT_FILE', checkingHash, { type: 'SUBMIT_FILE', file, name: 'a', size: 1 }],
+  ['hash_not_found + CONFIRM', hashNotFound, { type: 'CONFIRM' }],
 ];
 
 describe('scanReducer', () => {

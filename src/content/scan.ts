@@ -6,6 +6,8 @@ export const scanCopy = {
   scanning: 'Scanning. This can take longer when the service is busy.',
   hashing: (name: string): string => `Reading ${name}...`,
   checking: 'Checking VirusTotal for an existing report...',
+  hashNotFound:
+    'VirusTotal has no report for this hash. That does not mean the file is safe. If you have the file, you can check it with the file chooser.',
   uploading: (name: string): string => `Sending ${name} to VirusTotal...`,
   busy: (seconds: number): string =>
     `The service is busy. You can try again in ${String(seconds)} seconds.`,
@@ -28,6 +30,7 @@ export const scanCopy = {
       UPLOAD_MAX_BYTES,
     )}, so it can't be uploaded here. You can scan it on VirusTotal directly; you'll choose the file again there.`,
   foundByHash: 'Found by this file’s SHA-256 fingerprint. The file was not uploaded.',
+  foundByHashLookup: 'Found by hash lookup. No file was involved.',
   uploadedForScan: 'This file was uploaded to VirusTotal for this scan.',
   errors: {
     invalid_input: 'Please check what you submitted and try again.',

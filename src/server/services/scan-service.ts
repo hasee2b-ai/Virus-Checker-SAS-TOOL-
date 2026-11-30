@@ -18,6 +18,7 @@ import {
   isScanResult,
   isTrue,
 } from '@/lib/type-guards';
+import { isHashQuery } from '@/lib/scan-query';
 import { isAnalysisId, isSha256 } from '@/lib/validation';
 import type { AnalysisStatus, FileAnalysisContext, ScanResult } from '@/types';
 import type { CacheStore } from '@/server/cache/cache-store';
@@ -86,32 +87,32 @@ export class ScanService {
     this.hashFn = dependencies.hashFn;
   }
 
-  async lookupFile(rawSha256: string): Promise<LookupFileOutcome> {
-    const sha256 = rawSha256.trim().toLowerCase();
-    if (!isSha256(sha256)) {
+  async lookupByHash(rawHash: string): Promise<LookupFileOutcome> {
+    const hash = rawHash.trim().toLowerCase();
+    if (!isHashQuery(hash)) {
       throw new InvalidInputError();
     }
 
-    const cached = await readValidated(this.cache, cacheKeys.fileReport(sha256), isScanResult);
+    const cached = await readValidated(this.cache, cacheKeys.fileReport(hash), isScanResult);
     if (cached) {
       if (cached.totalEngines === 0) {
         return { kind: 'not_found' };
       }
       return { kind: 'found', result: cached };
     }
-    const missed = await readValidated(this.cache, cacheKeys.fileNotFound(sha256), isTrue);
+    const missed = await readValidated(this.cache, cacheKeys.fileNotFound(hash), isTrue);
     if (missed) {
       return { kind: 'not_found' };
     }
 
-    return this.coalescer(cacheKeys.fileLookup(sha256), async (): Promise<LookupFileOutcome> => {
+    return this.coalescer(cacheKeys.fileLookup(hash), async (): Promise<LookupFileOutcome> => {
       try {
-        const result = await this.provider.getFileReport(sha256);
-        await this.cache.set(cacheKeys.fileReport(sha256), result, CACHE_TTL_SECONDS.fileReport);
+        const result = await this.provider.getFileReport(hash);
+        await this.cacheReport(hash, result);
         return { kind: 'found', result };
       } catch (error: unknown) {
         if (error instanceof NotFoundError) {
-          await this.cache.set(cacheKeys.fileNotFound(sha256), true, CACHE_TTL_SECONDS.notFound);
+          await this.cache.set(cacheKeys.fileNotFound(hash), true, CACHE_TTL_SECONDS.notFound);
           return { kind: 'not_found' };
         }
         throw error;
@@ -257,6 +258,25 @@ export class ScanService {
         pollAfterSeconds: MIN_POLL_INTERVAL_SECONDS,
       };
     });
+  }
+
+  /** Caches under the requested hash and every valid hash the report exposes. */
+  private async cacheReport(requestedHash: string, result: ScanResult): Promise<void> {
+    const aliases = [requestedHash];
+    if (result.details.kind === 'file') {
+      aliases.push(result.details.sha256);
+      if (result.details.sha1) {
+        aliases.push(result.details.sha1);
+      }
+      if (result.details.md5) {
+        aliases.push(result.details.md5);
+      }
+    }
+    for (const hash of new Set(aliases)) {
+      if (isHashQuery(hash)) {
+        await this.cache.set(cacheKeys.fileReport(hash), result, CACHE_TTL_SECONDS.fileReport);
+      }
+    }
   }
 
   /** Fills in file details/permalink from cached context when VT omits meta.file_info. */

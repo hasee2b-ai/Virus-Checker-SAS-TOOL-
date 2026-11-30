@@ -4,6 +4,7 @@ import { VtUploadLink } from '@/components/vt-upload-link';
 import { faqItems } from '@/content/faq';
 import { howItWorksSteps } from '@/content/how-it-works';
 import { scanCopy } from '@/content/scan';
+import { site } from '@/content/site';
 import { HASH_MAX_BYTES, UPLOAD_MAX_BYTES, VIRUSTOTAL_UPLOAD_URL } from '@/lib/constants';
 import { formatBytes } from '@/lib/format';
 
@@ -21,6 +22,19 @@ describe('scan content and constants', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(link.querySelector('.sr-only')).toHaveTextContent('(opens in a new tab)');
+  });
+
+  it('explains hash lookup in the copy and keeps the privacy line state-independent', () => {
+    expect(site.scanNote).toBe(
+      'Looking up a hash or checking a file sends only its fingerprint to VirusTotal. Uploaded files and submitted URLs are shared with VirusTotal and its security partners.',
+    );
+    const hashFaq = faqItems.find((item) => item.id === 'hash');
+    expect(hashFaq?.question).toBe('Can I look up a file hash?');
+    expect(hashFaq?.answer).toContain('MD5, SHA-1 or SHA-256');
+    expect(hashFaq?.answer).toContain(
+      'Domains, IP addresses and free-text search are not supported.',
+    );
+    expect(howItWorksSteps[0]?.body).toContain('Paste an MD5, SHA-1 or SHA-256 hash');
   });
 
   it('states that uploads pass through this site and are not stored', () => {

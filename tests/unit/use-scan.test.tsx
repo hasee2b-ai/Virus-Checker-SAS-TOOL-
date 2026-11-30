@@ -115,7 +115,7 @@ function fakeClient(
   return {
     client: {
       submitUrl: submitMock,
-      lookupFile: lookupMock,
+      lookupByHash: lookupMock,
       uploadFile: uploadMock,
       getAnalysis: getMock,
     },
@@ -157,7 +157,7 @@ async function submitFile(
   });
 }
 
-describe('useScan â€” URLs', () => {
+describe('useScan Ã¢â‚¬â€ URLs', () => {
   it('polls at exactly the server interval and reaches done', async () => {
     let calls = 0;
     const { client, getMock } = fakeClient({
@@ -252,7 +252,7 @@ describe('useScan â€” URLs', () => {
   });
 });
 
-describe('useScan â€” files', () => {
+describe('useScan Ã¢â‚¬â€ files', () => {
   it('uses cached report by hash and never uploads', async () => {
     const { client, lookupMock, uploadMock } = fakeClient({
       lookup: { kind: 'found', result },
@@ -425,5 +425,78 @@ describe('useScan â€” files', () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
     expect(getMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('useScan — hash lookup', () => {
+  const HASH = 'a'.repeat(64);
+
+  async function lookup(
+    hook: RenderHookResult<ReturnType<typeof useScan>, unknown>,
+  ): Promise<void> {
+    await act(async () => {
+      hook.result.current.lookupHash(HASH, 'sha256');
+      await Promise.resolve();
+    });
+  }
+
+  it('finds a report by hash with no upload and a hash subject', async () => {
+    const { client, lookupMock, uploadMock } = fakeClient({
+      lookup: { kind: 'found', result },
+    });
+    const hook = renderHook(() => useScan({ client }));
+    await lookup(hook);
+
+    expect(lookupMock).toHaveBeenCalledWith(HASH, expect.any(AbortSignal));
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(hook.result.current.state).toMatchObject({
+      kind: 'done',
+      uploaded: false,
+      subject: { kind: 'hash', hash: HASH, algorithm: 'sha256' },
+    });
+  });
+
+  it('shows hash_not_found with zero uploads and no confirm state', async () => {
+    const { client, uploadMock } = fakeClient({ lookup: { kind: 'not_found' } });
+    const hook = renderHook(() => useScan({ client }));
+    await lookup(hook);
+
+    expect(hook.result.current.state).toMatchObject({ kind: 'hash_not_found' });
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(hook.result.current.confirmUpload).toBeDefined();
+  });
+
+  it('treats a lookup 429 as busy without auto-retry', async () => {
+    const lookupOutcome: LookupOutcome = {
+      kind: 'failure',
+      failure: { kind: 'busy', retryAfterSeconds: 4, message: 'busy' },
+    };
+    const { client, lookupMock, uploadMock } = fakeClient({ lookup: lookupOutcome });
+    const hook = renderHook(() => useScan({ client }));
+    await lookup(hook);
+    await advanceSeconds(20);
+
+    expect(hook.result.current.state).toMatchObject({ kind: 'busy' });
+    expect(lookupMock).toHaveBeenCalledTimes(1);
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second submission while checking', async () => {
+    const lookupMock = vi.fn(() => new Promise<LookupOutcome>(() => undefined));
+    const client: ScanApiClient = {
+      submitUrl: vi.fn(),
+      lookupByHash: lookupMock,
+      uploadFile: vi.fn(),
+      getAnalysis: vi.fn(),
+    };
+    const hook = renderHook(() => useScan({ client }));
+    await lookup(hook);
+    expect(hook.result.current.state.kind).toBe('checking_hash');
+    await act(async () => {
+      hook.result.current.lookupHash('b'.repeat(64), 'sha256');
+      hook.result.current.submit('https://example.com/');
+      await Promise.resolve();
+    });
+    expect(lookupMock).toHaveBeenCalledTimes(1);
   });
 });

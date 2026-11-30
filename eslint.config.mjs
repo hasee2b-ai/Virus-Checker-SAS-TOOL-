@@ -22,6 +22,7 @@ const eslintConfig = defineConfig([
     'tests/e2e/capture.mjs',
     'tests/e2e/first-load.mjs',
     'tests/e2e/file-visual.mjs',
+    'tests/e2e/hash-visual.mjs',
     'tests/e2e/visual-states.mjs',
   ]),
   {

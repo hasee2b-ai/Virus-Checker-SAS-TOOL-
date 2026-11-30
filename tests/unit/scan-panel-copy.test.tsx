@@ -65,6 +65,7 @@ const states: ReadonlyArray<readonly [string, ScanState, boolean]> = [
   ],
   ['error', { kind: 'error', error: { kind: 'unknown', message: '' } }, true],
   ['busy', { kind: 'busy', retryAfterSeconds: 5 }, true],
+  ['hash_not_found', { kind: 'hash_not_found', hash: 'a'.repeat(64), algorithm: 'sha256' }, true],
 ];
 
 describe('ScanPanel copy and link placement', () => {

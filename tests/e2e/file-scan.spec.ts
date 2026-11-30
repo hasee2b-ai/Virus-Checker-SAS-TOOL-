@@ -208,3 +208,84 @@ test('a lookup 429 enters busy and never auto-retries', async ({ page }) => {
   expect(lookups).toBe(1);
   expect(uploads).toHaveLength(0);
 });
+
+test('pastes a SHA-256 hash: lookup path, result and no upload', async ({ page }) => {
+  const getPath = await mockLookup(page, async () => [
+    { kind: 'found', result: result('clean', 0) },
+  ]);
+  const uploads = await mockUpload(page);
+
+  await page.getByLabel('URL or file hash').fill(ABC_HASH);
+  await page.getByRole('button', { name: 'Check' }).click();
+
+  await expect(page.locator('#results').getByText(/Found by hash lookup/)).toBeVisible();
+  expect(getPath()).toContain(ABC_HASH);
+  expect(uploads).toHaveLength(0);
+});
+
+test('pastes an uppercase MD5 hash: path contains the lowercase hash', async ({ page }) => {
+  const md5 = 'd'.repeat(32);
+  const getPath = await mockLookup(page, async () => [
+    { kind: 'found', result: result('clean', 0) },
+  ]);
+  const uploads = await mockUpload(page);
+
+  await page.getByLabel('URL or file hash').fill(md5.toUpperCase());
+  await page.getByRole('button', { name: 'Check' }).click();
+
+  await expect(page.locator('#results')).toBeVisible();
+  expect(getPath()).toContain(md5);
+  expect(uploads).toHaveLength(0);
+});
+
+test('unknown hash shows hash_not_found with zero uploads', async ({ page }) => {
+  await mockLookup(page, async () => [{ error: { code: 'not_found', message: 'no report' } }, 404]);
+  const uploads = await mockUpload(page);
+
+  await page.getByLabel('URL or file hash').fill(ABC_HASH);
+  await page.getByRole('button', { name: 'Check' }).click();
+
+  await expect(page.getByText(/VirusTotal has no report for this hash/)).toBeVisible();
+  expect(uploads).toHaveLength(0);
+  await expect(page.getByRole('button', { name: 'Upload and scan' })).toHaveCount(0);
+});
+
+test('invalid text shows the inline error with zero API requests', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/api/**', (route) => {
+    requests += 1;
+    return route.abort();
+  });
+
+  await page.getByLabel('URL or file hash').fill('example.com');
+  await page.getByRole('button', { name: 'Check' }).click();
+
+  await expect(page.locator('#scan-query-error')).toContainText(
+    'Enter a URL starting with http:// or https://',
+  );
+  expect(requests).toBe(0);
+});
+
+test('a hash lookup 429 enters busy with no auto-retry', async ({ page }) => {
+  let lookups = 0;
+  await page.route('**/api/files/**', (route) => {
+    lookups += 1;
+    return route.fulfill({
+      status: 429,
+      contentType: 'application/json',
+      headers: { 'retry-after': '2' },
+      body: JSON.stringify({
+        error: { code: 'rate_limited', message: 'raw', retryAfterSeconds: 2 },
+      }),
+    });
+  });
+  const uploads = await mockUpload(page);
+
+  await page.getByLabel('URL or file hash').fill(ABC_HASH);
+  await page.getByRole('button', { name: 'Check' }).click();
+
+  await expect(page.getByText(/The service is busy/)).toBeVisible();
+  await page.waitForTimeout(2500);
+  expect(lookups).toBe(1);
+  expect(uploads).toHaveLength(0);
+});

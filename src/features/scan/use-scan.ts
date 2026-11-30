@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { MAX_SCAN_WAIT_SECONDS } from '@/lib/constants';
 import type { HashFileOptions } from '@/lib/file-hash';
+import type { HashAlgorithm } from '@/lib/scan-query';
 import { normalizeScanUrl } from '@/lib/url';
 import { createFetchScanApi, toScanErrorKind, type ScanApiClient } from './scan-api';
 import { scanReducer, type ScanState } from './scan-machine';
@@ -25,6 +26,7 @@ export interface UseScanResult {
   readonly state: ScanState;
   readonly submit: (url: string) => void;
   readonly scanFile: (file: File) => void;
+  readonly lookupHash: (hash: string, algorithm: HashAlgorithm) => void;
   readonly confirmUpload: () => void;
   readonly rejectFile: (reason: 'multiple' | 'folder') => void;
   readonly cancel: () => void;
@@ -39,6 +41,7 @@ const ACTIVE_KINDS: ReadonlyArray<ScanState['kind']> = [
   'submitting',
   'hashing',
   'checking',
+  'checking_hash',
   'confirm_upload',
   'uploading',
   'scanning',
@@ -211,6 +214,44 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     });
   }
 
+  function lookupHash(hash: string, algorithm: HashAlgorithm): void {
+    if (isActive()) {
+      return;
+    }
+    cancelAll();
+    const run = runRef.current;
+    dispatch({ type: 'SUBMIT_HASH', hash, algorithm });
+
+    const controller = newController();
+    void clientRef.current.lookupByHash(hash, controller.signal).then((outcome) => {
+      if (isStale(run)) {
+        return;
+      }
+      abortRef.current = null;
+
+      if (outcome.kind === 'found') {
+        dispatch({ type: 'HASH_LOOKUP_FOUND', result: outcome.result });
+        return;
+      }
+      if (outcome.kind === 'not_found') {
+        dispatch({ type: 'HASH_LOOKUP_NOT_FOUND' });
+        return;
+      }
+      if (outcome.failure.kind === 'busy') {
+        dispatch({
+          type: 'SUBMIT_BUSY',
+          retryAfterSeconds: outcome.failure.retryAfterSeconds,
+        });
+      } else {
+        dispatch({
+          type: 'FAIL',
+          errorKind: toScanErrorKind(outcome.failure),
+          message: outcome.failure.message,
+        });
+      }
+    });
+  }
+
   function scanFile(file: File): void {
     if (isActive()) {
       return;
@@ -236,7 +277,7 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
         }
         dispatch({ type: 'HASHED', sha256 });
 
-        const lookup = await clientRef.current.lookupFile(sha256, controller.signal);
+        const lookup = await clientRef.current.lookupByHash(sha256, controller.signal);
         if (isStale(run)) {
           return;
         }
@@ -381,5 +422,5 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     };
   }, [busyRemaining]);
 
-  return { state, submit, scanFile, confirmUpload, rejectFile, cancel, reset };
+  return { state, submit, lookupHash, scanFile, confirmUpload, rejectFile, cancel, reset };
 }

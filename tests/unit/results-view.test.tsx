@@ -112,7 +112,7 @@ describe('ResultsView', () => {
     expect(screen.getByText('1 of 3 engines flagged this file as malicious.')).toBeInTheDocument();
     expect(screen.getByText('Be careful with this file.', { exact: false })).toBeInTheDocument();
     expect(screen.getByText('File name')).toBeInTheDocument();
-    expect(screen.getByText('local-name.txt')).toBeInTheDocument();
+    expect(screen.getByText('server-name.txt')).toBeInTheDocument();
     expect(screen.getByText('2 KB')).toBeInTheDocument();
     expect(screen.getByText(fileSubject.sha256)).toHaveClass('break-all', 'font-mono');
     expect(
@@ -134,6 +134,43 @@ describe('ResultsView', () => {
     expect(screen.getByText('https://example.com/page')).toBeInTheDocument();
     expect(screen.queryByText('Final URL')).not.toBeInTheDocument();
     expect(screen.queryByText('Full report')).not.toBeInTheDocument();
+  });
+
+  it('renders hash-subject rows, the origin line and file wording', () => {
+    const hashSubject = {
+      kind: 'hash' as const,
+      hash: 'a'.repeat(64),
+      algorithm: 'sha256' as const,
+    };
+    const { container } = render(
+      <ResultsView
+        result={makeResult({
+          verdict: 'malicious',
+          detections: 1,
+          details: {
+            kind: 'file',
+            name: 'file',
+            size: 2048,
+            mimeType: 'text/plain',
+            sha256: hashSubject.hash,
+            sha1: 'b'.repeat(40),
+            md5: null,
+          },
+          permalink: null,
+        })}
+        subject={hashSubject}
+        uploaded={false}
+      />,
+    );
+    expect(screen.queryByText('File name')).not.toBeInTheDocument();
+    expect(screen.getByText('Size')).toBeInTheDocument();
+    expect(screen.getByText(hashSubject.hash)).toBeInTheDocument();
+    expect(screen.getByText('b'.repeat(40))).toBeInTheDocument();
+    expect(screen.getByText('Found by hash lookup. No file was involved.')).toBeInTheDocument();
+    expect(screen.getByText(/flagged this file/)).toBeInTheDocument();
+    expect(screen.getByText(/Be careful with this file/)).toBeInTheDocument();
+    const links = container.querySelectorAll('dl a');
+    expect(links).toHaveLength(0);
   });
 
   it('lists flagged engines first and keeps the disclosure closed', () => {
