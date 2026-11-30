@@ -56,7 +56,7 @@ describe('ResultsView', () => {
       'Suspicious',
       0,
       1,
-      '1 of 3 engines flagged this URL as suspicious.',
+      '0 of 3 engines flagged this URL as malicious, and 1 flagged it as suspicious.',
       'Be careful with this URL. The full report has the details.',
     ],
     [
@@ -134,6 +134,75 @@ describe('ResultsView', () => {
     expect(screen.getByText('https://example.com/page')).toBeInTheDocument();
     expect(screen.queryByText('Final URL')).not.toBeInTheDocument();
     expect(screen.queryByText('Full report')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ kind: 'url', url: 'https://example.com/' } as const, 'URL'],
+    [
+      {
+        kind: 'file',
+        name: 'sample.txt',
+        size: 12,
+        sha256: 'a'.repeat(64),
+      } as const,
+      'file',
+    ],
+    [{ kind: 'hash', hash: 'a'.repeat(64), algorithm: 'sha256' } as const, 'file'],
+  ])('shows the headline-score note only for suspicious-only %s results', (subject, word) => {
+    const suspicious = makeResult({
+      verdict: 'suspicious',
+      detections: 0,
+      suspiciousCount: 3,
+      permalink: null,
+    });
+    const { rerender } = render(
+      <ResultsView result={suspicious} subject={subject} uploaded={false} />,
+    );
+    expect(
+      screen.getByText(
+        `VirusTotal's headline score counts only malicious detections, so its report may show 0 for this ${word}.`,
+      ),
+    ).toBeInTheDocument();
+
+    rerender(
+      <ResultsView
+        result={{ ...suspicious, verdict: 'clean', suspiciousCount: 0 }}
+        subject={subject}
+        uploaded={false}
+      />,
+    );
+    expect(screen.queryByText(/headline score counts only malicious/)).not.toBeInTheDocument();
+
+    rerender(
+      <ResultsView
+        result={{ ...suspicious, verdict: 'malicious', detections: 3, suspiciousCount: 0 }}
+        subject={subject}
+        uploaded={false}
+      />,
+    );
+    expect(screen.queryByText(/headline score counts only malicious/)).not.toBeInTheDocument();
+  });
+
+  it('aligns table headers and cells with the same padding', () => {
+    const { container } = render(
+      <ResultsView
+        result={makeResult({ verdict: 'malicious', detections: 1, permalink: null })}
+        subject={urlSubject}
+        uploaded={false}
+      />,
+    );
+    const headers = container.querySelectorAll('th[scope="col"]');
+    const cells = container.querySelectorAll('td');
+    expect(headers.length).toBeGreaterThanOrEqual(2);
+    expect(cells.length).toBeGreaterThan(0);
+    for (const header of headers) {
+      expect(header.className).toContain('pl-3');
+    }
+    for (const cell of cells) {
+      expect(cell.className).toContain('pl-3');
+    }
+    const summary = container.querySelector('summary');
+    expect(summary?.className).toContain('after:ml-3');
   });
 
   it('renders hash-subject rows, the origin line and file wording', () => {

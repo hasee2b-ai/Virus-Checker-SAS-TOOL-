@@ -1,12 +1,15 @@
 'use client';
 
-import { faqLinkLabel, verdictNote } from '@/content/results';
+import { faqLinkLabel, suspiciousHeadlineNote, verdictNote } from '@/content/results';
 import { scanCopy } from '@/content/scan';
 import { describeDetections } from '@/lib/detections';
 import { formatBytes } from '@/lib/format';
 import type { ScanResult } from '@/types';
 import type { ScanSubject } from './scan-machine';
 import { describeEngineResult, presentVerdict } from './verdict-presentation';
+
+/** Shared table-cell padding so headers line up with their cells. */
+const CELL_PADDING = 'py-2 pl-3';
 
 function isFlagged(engine: ScanResult['engines'][number]): boolean {
   return engine.category === 'malicious' || engine.category === 'suspicious';
@@ -70,6 +73,9 @@ export function ResultsView({ result, subject, uploaded }: ResultsViewProps): Re
           {faqLinkLabel}
         </a>
       </p>
+      {result.detections === 0 && result.suspiciousCount > 0 ? (
+        <p className="mt-2 text-small text-muted">{suspiciousHeadlineNote(word)}</p>
+      ) : null}
 
       <dl className="mt-8 border-t border-divider">
         {shownUrl !== null ? row('URL', shownUrl, true) : null}
@@ -118,10 +124,10 @@ export function ResultsView({ result, subject, uploaded }: ResultsViewProps): Re
         <caption className="mb-3 text-left text-small text-muted">Engine results</caption>
         <thead>
           <tr className="border-b border-divider">
-            <th scope="col" className="w-2/5 py-2 text-small font-semibold">
+            <th scope="col" className={`w-2/5 ${CELL_PADDING} text-small font-semibold`}>
               Engine
             </th>
-            <th scope="col" className="py-2 text-small font-semibold">
+            <th scope="col" className={`${CELL_PADDING} text-small font-semibold`}>
               Result
             </th>
           </tr>
@@ -129,10 +135,10 @@ export function ResultsView({ result, subject, uploaded }: ResultsViewProps): Re
         <tbody>
           {flagged.map((engine) => (
             <tr key={engine.engine} className="border-b border-divider align-top">
-              <th scope="row" className="py-2 pr-3 text-body font-semibold">
+              <th scope="row" className={`${CELL_PADDING} pr-3 text-body font-semibold`}>
                 {engine.engine}
               </th>
-              <td className="break-words py-2 pl-3 text-body text-muted">
+              <td className={`break-words ${CELL_PADDING} text-body text-muted`}>
                 {describeEngineResult(engine)}
               </td>
             </tr>
@@ -142,17 +148,17 @@ export function ResultsView({ result, subject, uploaded }: ResultsViewProps): Re
 
       {others.length > 0 ? (
         <details className="group mt-4 border-b border-divider">
-          <summary className="flex min-h-11 cursor-pointer items-center text-body font-semibold after:text-body after:text-accent after:content-['+'] group-open:after:content-['−']">
+          <summary className="flex min-h-11 cursor-pointer items-center text-body font-semibold after:ml-3 after:text-body after:text-accent after:content-['+'] group-open:after:content-['âˆ’']">
             All engines ({others.length})
           </summary>
           <table className="mb-4 w-full table-fixed border-collapse text-left">
             <caption className="sr-only">All remaining engine results</caption>
             <thead>
               <tr className="border-b border-divider">
-                <th scope="col" className="w-2/5 py-2 text-small font-semibold">
+                <th scope="col" className={`w-2/5 ${CELL_PADDING} text-small font-semibold`}>
                   Engine
                 </th>
-                <th scope="col" className="py-2 text-small font-semibold">
+                <th scope="col" className={`${CELL_PADDING} text-small font-semibold`}>
                   Result
                 </th>
               </tr>
@@ -160,10 +166,10 @@ export function ResultsView({ result, subject, uploaded }: ResultsViewProps): Re
             <tbody>
               {others.map((engine) => (
                 <tr key={engine.engine} className="border-b border-divider align-top">
-                  <th scope="row" className="py-2 pr-3 text-body font-semibold">
+                  <th scope="row" className={`${CELL_PADDING} pr-3 text-body font-semibold`}>
                     {engine.engine}
                   </th>
-                  <td className="break-words py-2 pl-3 text-body text-muted">
+                  <td className={`break-words ${CELL_PADDING} text-body text-muted`}>
                     {describeEngineResult(engine)}
                   </td>
                 </tr>

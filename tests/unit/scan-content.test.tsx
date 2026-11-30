@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { VtUploadLink } from '@/components/vt-upload-link';
@@ -5,7 +7,7 @@ import { faqItems } from '@/content/faq';
 import { howItWorksSteps } from '@/content/how-it-works';
 import { scanCopy } from '@/content/scan';
 import { site } from '@/content/site';
-import { HASH_MAX_BYTES, UPLOAD_MAX_BYTES, VIRUSTOTAL_UPLOAD_URL } from '@/lib/constants';
+import { HASH_MAX_BYTES, UPLOAD_MAX_BYTES, VERDICT, VIRUSTOTAL_UPLOAD_URL } from '@/lib/constants';
 import { formatBytes } from '@/lib/format';
 
 describe('scan content and constants', () => {
@@ -47,6 +49,23 @@ describe('scan content and constants', () => {
     const confirmStep = howItWorksSteps.find((step) => step.id === 'confirm');
     expect(confirmStep?.body).toContain('passes through this site’s server');
     expect(confirmStep?.body).toContain('not stored here');
+  });
+
+  it('explains the headline score in the verdict FAQ', () => {
+    const verdictFaq = faqItems.find((item) => item.id === 'verdict');
+    expect(verdictFaq?.answer).toContain('shown as “Suspicious”');
+    expect(verdictFaq?.answer).toContain('headline score counts only malicious detections');
+    expect(verdictFaq?.answer).toContain(String(VERDICT.maliciousThreshold));
+  });
+
+  it('never claims files can be checked at any size', () => {
+    const directory = path.join(process.cwd(), 'src/content');
+    const files = fs.readdirSync(directory).filter((name) => name.endsWith('.ts'));
+    const banned = /\b(any size|whatever its size|no matter (the|its) size|no size limit)\b/i;
+    const offenders = files.filter((name) =>
+      banned.test(fs.readFileSync(path.join(directory, name), 'utf8')),
+    );
+    expect(offenders).toEqual([]);
   });
 
   it('derives every stated limit from the shared constants', () => {

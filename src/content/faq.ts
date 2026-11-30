@@ -31,7 +31,7 @@ export const faqItems: readonly FaqItem[] = [
     question: 'How is the verdict decided?',
     answer: `Clearscan marks a result malicious when at least ${String(
       VERDICT.maliciousThreshold,
-    )} engines flag it as malicious, suspicious when one or two do or any engine marks it suspicious, and clean otherwise. This is Clearscan's own summary; VirusTotal's report has the raw detections.`,
+    )} engines flag it as malicious, suspicious when one or two do or any engine marks it suspicious, and clean otherwise. A suspicious-only result is shown as “Suspicious” even though VirusTotal's headline score counts only malicious detections, so its report may show 0 there. This is Clearscan's own summary; VirusTotal's report has the raw detections.`,
   },
   {
     id: 'waiting',

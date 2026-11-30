@@ -13,7 +13,9 @@ export const howItWorksSteps: readonly HowItWorksStep[] = [
     title: 'Your browser computes the file’s SHA-256',
     body: `Paste an MD5, SHA-1 or SHA-256 hash to look up a report directly. For a file, your browser computes its SHA-256 in chunks, up to ${formatBytes(
       HASH_MAX_BYTES,
-    )}, and we look for an existing report by that hash. A known file is checked without uploading it, whatever its size.`,
+    )}, and we look for an existing report by that hash. A known file up to ${formatBytes(
+      HASH_MAX_BYTES,
+    )} is checked without uploading it.`,
   },
   {
     id: 'confirm',

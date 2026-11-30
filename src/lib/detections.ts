@@ -19,7 +19,7 @@ export function describeDetections(counts: DetectionCounts, subject: DetectionSu
     return `${malicious} of ${total} engines flagged this ${subject} as malicious.`;
   }
   if (counts.suspicious > 0) {
-    return `${suspicious} of ${total} engines flagged this ${subject} as suspicious.`;
+    return `${malicious} of ${total} engines flagged this ${subject} as malicious, and ${suspicious} flagged it as suspicious.`;
   }
   return `No engine flagged this ${subject} (${total} checked).`;
 }

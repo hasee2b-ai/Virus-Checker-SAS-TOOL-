@@ -13,4 +13,8 @@ export function verdictNote({ verdict, subject }: VerdictNoteParams): string {
   return `Be careful with this ${subject}. The full report has the details.`;
 }
 
+export function suspiciousHeadlineNote(subject: 'URL' | 'file'): string {
+  return `VirusTotal's headline score counts only malicious detections, so its report may show 0 for this ${subject}.`;
+}
+
 export const faqLinkLabel = 'How verdicts work';

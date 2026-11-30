@@ -6,7 +6,7 @@ import { deriveVerdict } from '@/server/clients/verdict';
 const cases: ReadonlyArray<readonly [number, number, number, string]> = [
   [2, 1, 70, '2 of 70 engines flagged this URL as malicious and 1 as suspicious.'],
   [3, 0, 70, '3 of 70 engines flagged this URL as malicious.'],
-  [0, 2, 70, '2 of 70 engines flagged this URL as suspicious.'],
+  [0, 2, 70, '0 of 70 engines flagged this URL as malicious, and 2 flagged it as suspicious.'],
   [0, 0, 70, 'No engine flagged this URL (70 checked).'],
 ];
 
