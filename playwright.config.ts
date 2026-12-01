@@ -17,5 +17,10 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    env: {
+      ...process.env,
+      VERCEL_ENV: process.env.VERCEL_ENV ?? 'production',
+      SITE_URL: process.env.SITE_URL ?? 'https://clearscan.example',
+    },
   },
 });

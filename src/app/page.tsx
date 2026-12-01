@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+import { JsonLd } from '@/components/json-ld';
 import { Section } from '@/components/section';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
@@ -5,10 +7,21 @@ import { SkipLink } from '@/components/skip-link';
 import { faqItems } from '@/content/faq';
 import { howItWorksSteps } from '@/content/how-it-works';
 import { ScanPanel } from '@/features/scan/scan-panel';
+import { pageMetadata } from '@/lib/metadata';
+import { resolveSiteOrigin } from '@/lib/site-origin';
+import { faqPageSchema, webApplicationSchema } from '@/lib/structured-data';
+
+export function generateMetadata(): Metadata {
+  return pageMetadata({ path: '/', env: process.env });
+}
 
 export default function Home(): React.JSX.Element {
+  const origin = resolveSiteOrigin(process.env);
+
   return (
     <>
+      <JsonLd value={webApplicationSchema(origin)} />
+      <JsonLd value={faqPageSchema()} />
       <SkipLink />
       <SiteHeader />
       <main id="main-content" tabIndex={-1}>

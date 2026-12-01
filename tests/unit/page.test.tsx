@@ -31,13 +31,19 @@ describe('static page', () => {
     expect(list?.children).toHaveLength(howItWorksSteps.length);
   });
 
-  it('renders the VirusTotal attribution without privacy or terms links', () => {
+  it('renders the VirusTotal attribution with privacy and terms links', () => {
     const { container } = render(<Home />);
     const link = screen.getByRole('link', { name: site.attribution.label });
     expect(link).toHaveAttribute('href', site.attribution.href);
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(container.querySelector('footer a[href="/privacy"]')).toBeNull();
-    expect(container.querySelector('footer a[href="/terms"]')).toBeNull();
+    expect(container.querySelector('footer a[href="/privacy"]')).not.toBeNull();
+    expect(container.querySelector('footer a[href="/terms"]')).not.toBeNull();
+  });
+
+  it('links to the privacy and terms pages from the footer', () => {
+    render(<Home />);
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
+    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms');
   });
 
   it('renders landmarks with accessible labels', () => {

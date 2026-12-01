@@ -3,10 +3,12 @@ import { z } from 'zod';
 
 const serverEnvSchema = z.object({
   VT_API_KEY: z.string().trim().min(1),
+  SITE_URL: z.string().trim().optional(),
 });
 
 export interface ServerEnv {
   readonly VT_API_KEY: string;
+  readonly SITE_URL?: string;
 }
 
 /**
@@ -22,7 +24,10 @@ export function getServerEnv(): ServerEnv {
   if (!parsed.success) {
     throw new Error('Server configuration is incomplete: VT_API_KEY is missing.');
   }
-  return Object.freeze({ VT_API_KEY: parsed.data.VT_API_KEY });
+  return Object.freeze({
+    VT_API_KEY: parsed.data.VT_API_KEY,
+    SITE_URL: parsed.data.SITE_URL,
+  });
 }
 
 /** Non-throwing check used at startup; does not reveal the key. */

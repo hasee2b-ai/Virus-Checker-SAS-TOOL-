@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
 import { site } from '@/content/site';
+import { pageMetadata } from '@/lib/metadata';
 import './globals.css';
 
 const sans = IBM_Plex_Sans({
@@ -17,14 +18,18 @@ const mono = IBM_Plex_Mono({
   variable: '--font-plex-mono',
 });
 
-export const metadata: Metadata = {
-  title: site.name,
-  description: site.tagline,
-};
+export function generateMetadata(): Metadata {
+  const metadata = pageMetadata({ path: '/', env: process.env });
+  return {
+    ...metadata,
+    title: { default: site.defaultTitle, template: site.titleTemplate },
+  };
+}
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  colorScheme: 'light',
 };
 
 export default function RootLayout({

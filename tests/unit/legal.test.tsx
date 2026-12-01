@@ -1,0 +1,79 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { LegalPage } from '@/components/legal-page';
+import { privacy } from '@/content/privacy';
+import { terms } from '@/content/terms';
+
+describe('legal pages', () => {
+  it.each([
+    ['privacy', privacy.title, privacy.lastUpdated, privacy.sections],
+    ['terms', terms.title, terms.lastUpdated, terms.sections],
+  ] as const)(
+    '%s has one h1, ordered h2s and the shared last-updated date',
+    (_name, title, date, sections) => {
+      render(<LegalPage title={title} lastUpdated={date} sections={sections} />);
+
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title);
+      expect(screen.getByText(`Last updated: ${date}`)).toBeInTheDocument();
+      const headings = screen.getAllByRole('heading', { level: 2 }).map((node) => node.textContent);
+      expect(headings).toEqual(sections.map((section) => section.heading));
+    },
+  );
+
+  it('renders external links with rel="noopener noreferrer"', () => {
+    const { container } = render(
+      <LegalPage
+        title={privacy.title}
+        lastUpdated={privacy.lastUpdated}
+        sections={privacy.sections}
+      />,
+    );
+    const external = [...container.querySelectorAll('a[href^="https://"]')];
+    expect(external.length).toBeGreaterThan(0);
+    for (const link of external) {
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+  });
+
+  it('shows the Contact section only when an email is provided', () => {
+    const { rerender } = render(
+      <LegalPage
+        title={privacy.title}
+        lastUpdated={privacy.lastUpdated}
+        sections={privacy.sections}
+      />,
+    );
+    expect(screen.queryByRole('heading', { name: 'Contact' })).not.toBeInTheDocument();
+
+    rerender(
+      <LegalPage
+        title={privacy.title}
+        lastUpdated={privacy.lastUpdated}
+        sections={privacy.sections}
+        contactEmail="hello@example.com"
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Contact' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'hello@example.com' })).toHaveAttribute(
+      'href',
+      'mailto:hello@example.com',
+    );
+  });
+
+  it('changes the stated numbers when a shared constant is mocked', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/constants', async () => {
+      const actual = await vi.importActual<Record<string, unknown>>('@/lib/constants');
+      return { ...actual, UPLOAD_MAX_BYTES: 999, HASH_MAX_BYTES: 777 };
+    });
+    try {
+      const fresh = await import('@/content/privacy');
+      const text = fresh.privacy.sections.map((section) => section.paragraphs.join(' ')).join(' ');
+      expect(text).toContain('999 B');
+      expect(text).toContain('777 B');
+    } finally {
+      vi.resetModules();
+    }
+  });
+});

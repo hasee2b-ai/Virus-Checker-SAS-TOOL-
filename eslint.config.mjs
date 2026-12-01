@@ -24,6 +24,7 @@ const eslintConfig = defineConfig([
     'tests/e2e/file-visual.mjs',
     'tests/e2e/hash-visual.mjs',
     'tests/e2e/polish-visual.mjs',
+    'tests/e2e/seo-visual.mjs',
     'tests/e2e/visual-states.mjs',
   ]),
   {
