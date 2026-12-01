@@ -56,14 +56,15 @@ test('robots.txt and sitemap.xml are served', async ({ page }) => {
   }
 });
 
-test('og:image is a 1200x630 PNG from this server', async ({ page }) => {
+test('og:image and twitter:image are absolute and serve a 1200x630 PNG', async ({ page }) => {
   const href = await page.locator('head meta[property="og:image"]').getAttribute('content');
-  expect(href).toBeTruthy();
-  const url = new URL(href ?? '', page.url());
-  expect(url.hostname).toBe('localhost');
-  expect(url.port).toBe('3000');
+  const twitterHref = await page.locator('head meta[name="twitter:image"]').getAttribute('content');
+  expect(href).toMatch(/^https:\/\/clearscan\.example\//);
+  expect(twitterHref).toMatch(/^https:\/\/clearscan\.example\//);
 
-  const response = await page.request.get(url.toString());
+  const url = new URL(href ?? '', ORIGIN);
+  const localUrl = new URL(url.pathname, new URL(page.url()).origin).toString();
+  const response = await page.request.get(localUrl);
   expect(response.status()).toBe(200);
   expect(response.headers()['content-type']).toContain('image/png');
   const bytes = await response.body();

@@ -1,6 +1,6 @@
 import { HASH_MAX_BYTES, UPLOAD_MAX_BYTES, VERDICT } from '@/lib/constants';
 import { formatBytes } from '@/lib/format';
-import { LEGAL_LAST_UPDATED, site } from './site';
+import { LEGAL_LAST_UPDATED } from './site';
 import type { LegalSection } from './privacy';
 
 export const terms = {
@@ -43,7 +43,6 @@ export const terms = {
       id: 'third-parties',
       heading: 'Third-party terms',
       paragraphs: ["VirusTotal's terms apply to what you submit through this site."],
-      links: [{ label: 'VirusTotal terms', href: site.vtTermsUrl }],
     },
     {
       id: 'as-is',

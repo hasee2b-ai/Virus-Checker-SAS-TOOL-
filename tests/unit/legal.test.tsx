@@ -36,6 +36,28 @@ describe('legal pages', () => {
     }
   });
 
+  it('links only to the verified VirusTotal website and states logging accurately', () => {
+    const { container } = render(
+      <LegalPage
+        title={privacy.title}
+        lastUpdated={privacy.lastUpdated}
+        sections={privacy.sections}
+      />,
+    );
+    const main = container.querySelector('main');
+    expect(main?.querySelectorAll('a[href^="https://"]')).toHaveLength(1);
+    expect(main?.querySelector('a[href^="https://"]')).toHaveAttribute(
+      'href',
+      'https://www.virustotal.com',
+    );
+    expect(container).toHaveTextContent(
+      'VirusTotal’s own terms and privacy notice are on its website.',
+    );
+    expect(container).toHaveTextContent('may log each request, including your IP address');
+    expect(container).toHaveTextContent('which for a hash or file lookup contains the hash');
+    expect(container).toHaveTextContent('Our own application error logs contain only');
+  });
+
   it('shows the Contact section only when an email is provided', () => {
     const { rerender } = render(
       <LegalPage

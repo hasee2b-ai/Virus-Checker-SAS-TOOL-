@@ -19,8 +19,6 @@ export interface SiteContent {
   readonly notAffiliated: string;
   readonly copyright: (year: number) => string;
   readonly contactEmail: string | null;
-  readonly vtTermsUrl: string;
-  readonly vtPrivacyUrl: string;
 }
 
 export const site: SiteContent = {
@@ -43,6 +41,4 @@ export const site: SiteContent = {
   notAffiliated: 'Not affiliated with VirusTotal.',
   copyright: (year) => `© ${String(year)} Clearscan`,
   contactEmail: null,
-  vtTermsUrl: 'https://cloud.google.com/terms/secops',
-  vtPrivacyUrl: 'https://cloud.google.com/terms/secops/privacy-notice',
 };

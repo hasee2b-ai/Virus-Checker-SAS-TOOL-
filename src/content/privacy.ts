@@ -1,6 +1,11 @@
-import { CACHE_TTL_SECONDS, HASH_MAX_BYTES, UPLOAD_MAX_BYTES } from '@/lib/constants';
+import {
+  CACHE_TTL_SECONDS,
+  HASH_MAX_BYTES,
+  UPLOAD_MAX_BYTES,
+  VERIFIED_EXTERNAL_URLS,
+} from '@/lib/constants';
 import { formatBytes } from '@/lib/format';
-import { LEGAL_LAST_UPDATED, site } from './site';
+import { LEGAL_LAST_UPDATED } from './site';
 
 export interface LegalLink {
   readonly label: string;
@@ -50,14 +55,14 @@ export const privacy = {
       heading: 'IP addresses and hosting',
       // UPDATE when rate limiting moves to Redis
       paragraphs: [
-        'IP addresses are used for rate limiting and held briefly in server memory. Our hosting provider, Vercel, may log requests including IP addresses under its own policies.',
+        'IP addresses are used for rate limiting and held briefly in server memory. Our hosting provider (Vercel) may log each request, including your IP address and the address requested, which for a hash or file lookup contains the hash.',
       ],
     },
     {
       id: 'logs',
       heading: 'Server logs',
       paragraphs: [
-        'Server error logs contain only the route, the error class and an HTTP status. They never contain URLs, hashes, file names or file contents.',
+        'Our own application error logs contain only the route, the error class and an HTTP status. They never contain URLs, hashes, file names or file contents.',
       ],
     },
     {
@@ -71,12 +76,9 @@ export const privacy = {
       id: 'third-parties',
       heading: 'Third parties',
       paragraphs: [
-        'The two third parties involved are VirusTotal, which supplies the reports, and Vercel, which hosts this site. Their own terms and notices apply to their services.',
+        'The two third parties involved are VirusTotal, which supplies the reports, and Vercel, which hosts this site. VirusTotal’s own terms and privacy notice are on its website.',
       ],
-      links: [
-        { label: 'VirusTotal terms', href: site.vtTermsUrl },
-        { label: 'VirusTotal privacy notice', href: site.vtPrivacyUrl },
-      ],
+      links: [{ label: 'VirusTotal website', href: VERIFIED_EXTERNAL_URLS.virusTotal }],
     },
   ] satisfies readonly LegalSection[],
 };

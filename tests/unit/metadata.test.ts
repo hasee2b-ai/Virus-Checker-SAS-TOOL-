@@ -11,6 +11,8 @@ import { generateMetadata as privacyMetadata } from '@/app/privacy/page';
 import { generateMetadata as termsMetadata } from '@/app/terms/page';
 import { site } from '@/content/site';
 
+const ORIGIN = 'https://clearscan.example';
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -52,7 +54,13 @@ describe('metadata', () => {
       url: `https://clearscan.example${path}`,
       locale: 'en_US',
     });
-    expect(metadata.twitter).toMatchObject({ card: 'summary_large_image' });
+    expect(metadata.openGraph).toMatchObject({
+      images: [{ url: `${ORIGIN}/opengraph-image`, width: 1200, height: 630 }],
+    });
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      images: [`${ORIGIN}/twitter-image`],
+    });
     expect(metadata.robots).toEqual({ index: true, follow: true });
   });
 

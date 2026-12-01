@@ -27,11 +27,20 @@ export function pageMetadata({ title, description, path, env }: PageMetadataOpti
       description: pageDescription,
       url,
       locale: 'en_US',
+      images: [
+        {
+          url: `${origin}/opengraph-image`,
+          width: 1200,
+          height: 630,
+          alt: `${site.name} preview image`,
+        },
+      ],
     },
     twitter: {
       card: 'summary_large_image',
       title: title ?? site.defaultTitle,
       description: pageDescription,
+      images: [`${origin}/twitter-image`],
     },
     robots: { index: indexable, follow: indexable },
   };

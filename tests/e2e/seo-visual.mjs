@@ -44,7 +44,7 @@ const href = await page.locator('head meta[property="og:image"]').getAttribute('
 if (!href) {
   throw new Error('og:image not found');
 }
-const image = await page.request.get(new URL(href, base).toString());
+const image = await page.request.get(new URL(new URL(href).pathname, base).toString());
 const imagePath = path.join(output, '5a-opengraph.png');
 fs.writeFileSync(imagePath, await image.body());
 console.log(`og image ${image.status()}: ${imagePath}`);

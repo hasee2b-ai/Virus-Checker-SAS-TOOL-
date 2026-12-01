@@ -3,6 +3,11 @@ import type { EngineCategory } from '@/types';
 
 export const APP_NAME = 'Clearscan';
 
+/** Only HTTPS URLs verified with a plain unauthenticated GET may go here. */
+export const VERIFIED_EXTERNAL_URLS = {
+  virusTotal: 'https://www.virustotal.com',
+} as const;
+
 export const LIMITS = {
   sha256HexLength: 64,
   md5HexLength: 32,
