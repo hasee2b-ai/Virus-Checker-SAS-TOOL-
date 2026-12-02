@@ -11,6 +11,8 @@ const HASH = 'a'.repeat(64);
 const UPLOAD_MAX = 4 * 1024 * 1024;
 // Next.js App Router always injects its own route announcer with role="alert"
 // and aria-live="assertive". It is framework-owned, not application status UI.
+// Application role="alert" is allowed only for hard errors and the inline
+// user-input error; there must never be more than one at a time.
 const OWN_ALERT = '[role="alert"]:not(#__next-route-announcer__)';
 const OWN_LIVE = '[aria-live]:not(#__next-route-announcer__)';
 
@@ -724,6 +726,13 @@ test('names and structure: title, lang, h1, live region and alert usage', async 
   await expect(
     page.getByText('The scan service is unavailable. Please try again later.'),
   ).toBeVisible();
+  expect(await page.locator(OWN_ALERT).count()).toBe(1);
+
+  // User-input errors are the one non-hard-error exception (WCAG 4.1.3).
+  await page.goto('/');
+  await page.getByLabel('URL or file hash').fill('example.com');
+  await checkQuery(page);
+  await expect(page.locator('#scan-query-error')).toBeVisible();
   expect(await page.locator(OWN_ALERT).count()).toBe(1);
 });
 

@@ -75,26 +75,59 @@ describe('secrets guard', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('keeps the real VT_API_KEY value out of every other file', () => {
+  it('keeps every runtime KEY/SECRET/TOKEN value out of every other file', () => {
     const local = path.join(repo, '.env.local');
     if (!fs.existsSync(local)) {
-      console.info('SKIP: .env.local does not exist; no runtime key to check.');
+      console.info('SKIP: .env.local does not exist; no runtime values to check.');
       return;
     }
 
-    const match = /^VT_API_KEY=(.*)$/m.exec(readText(local));
-    const key = match?.[1]?.trim() ?? '';
-    if (key.length <= 16) {
-      console.info('SKIP: .env.local has no VT_API_KEY longer than 16 characters.');
+    const values: string[] = [];
+    for (const line of readText(local).split(/\r?\n/)) {
+      const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line);
+      const name = assignment?.[1] ?? '';
+      const value = assignment?.[2]?.trim() ?? '';
+      if (/(KEY|SECRET|TOKEN)/.test(name) && value !== '') {
+        values.push(value);
+      }
+    }
+    if (values.length === 0) {
+      console.info('SKIP: .env.local has no sensitive runtime values.');
       return;
     }
 
-    const keyBytes = Buffer.from(key);
     const offenders = walk(repo, false)
       .filter((file) => file !== local)
-      .filter((file) => fs.readFileSync(file).includes(keyBytes));
+      .filter((file) => {
+        const bytes = fs.readFileSync(file);
+        return values.some((value) => bytes.includes(Buffer.from(value)));
+      });
 
-    expect(violationMessage('runtime key', offenders)).toBe('Secret guard failed (runtime key): ');
+    expect(violationMessage('runtime values', offenders)).toBe(
+      'Secret guard failed (runtime values): ',
+    );
+    expect(offenders).toEqual([]);
+  }, 20_000);
+
+  it('keeps Redis variable names out of the client bundle', () => {
+    const staticDir = path.join(repo, '.next', 'static');
+    if (!fs.existsSync(staticDir)) {
+      console.info('SKIP: no client bundle has been built.');
+      return;
+    }
+    const names = [
+      'UPSTASH_REDIS_REST_URL',
+      'UPSTASH_REDIS_REST_TOKEN',
+      'KV_REST_API_URL',
+      'KV_REST_API_TOKEN',
+    ];
+    const offenders = walk(staticDir, false).filter((file) => {
+      const bytes = fs.readFileSync(file);
+      return names.some((name) => bytes.includes(Buffer.from(name)));
+    });
+    expect(violationMessage('client redis vars', offenders)).toBe(
+      'Secret guard failed (client redis vars): ',
+    );
     expect(offenders).toEqual([]);
   }, 20_000);
 

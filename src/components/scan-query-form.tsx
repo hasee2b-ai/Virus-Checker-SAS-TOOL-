@@ -58,7 +58,7 @@ export function ScanQueryForm({
         </Button>
       </div>
       {error ? (
-        <p id="scan-query-error" className="mt-3 text-small text-malicious">
+        <p id="scan-query-error" role="alert" className="mt-3 text-small text-malicious">
           {error}
         </p>
       ) : null}

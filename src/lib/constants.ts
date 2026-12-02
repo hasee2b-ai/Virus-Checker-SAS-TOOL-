@@ -139,3 +139,9 @@ export const VT_UPSTREAM_COOLDOWN_SECONDS = 60;
 
 export const CACHE_MAX_ENTRIES = 500;
 export const RATE_LIMIT_MAX_KEYS = 10_000;
+
+/** Redis (Upstash REST) limits. All are server-only. */
+export const REDIS_TIMEOUT_MS = 800;
+export const CACHE_MAX_VALUE_BYTES = 256 * 1024;
+export const REDIS_FAILURE_THRESHOLD = 3;
+export const REDIS_BREAKER_OPEN_SECONDS = 30;

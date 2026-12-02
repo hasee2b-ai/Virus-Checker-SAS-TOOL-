@@ -48,8 +48,8 @@ describe('ScanQueryForm', () => {
 
     await user.type(input, `example.com{Enter}`);
 
+    expect(screen.getByRole('alert')).toHaveTextContent(INVALID);
     expect(document.getElementById('scan-query-error')).toHaveTextContent(INVALID);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAttribute('aria-describedby', 'scan-query-error');
     expect(onSubmit).not.toHaveBeenCalled();

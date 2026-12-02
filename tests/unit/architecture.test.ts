@@ -55,6 +55,27 @@ describe('layer boundaries', () => {
     }
   });
 
+  it('keeps Redis adapters out of client and route code', () => {
+    const roots = ['components', 'features', 'lib', path.join('app', 'api')];
+    for (const root of roots) {
+      for (const file of listFiles(path.join(sourceRoot, root))) {
+        if (/\.(ts|tsx)$/.test(file)) {
+          expect(fs.readFileSync(file, 'utf8'), file).not.toMatch(/server\/redis/);
+        }
+      }
+    }
+  });
+
+  it('marks every Redis adapter as server-only', () => {
+    const files = listFiles(path.join(sourceRoot, 'server', 'redis')).filter((file) =>
+      /\.(ts|tsx)$/.test(file),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      expect(fs.readFileSync(file, 'utf8'), file).toContain("import 'server-only'");
+    }
+  });
+
   it('keeps the service independent of the concrete VT client', () => {
     const service = fs.readFileSync(
       path.join(sourceRoot, 'server', 'services', 'scan-service.ts'),
