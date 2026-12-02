@@ -26,6 +26,8 @@ export function ScanQueryForm({
       setValidationError(
         'Enter a URL starting with http:// or https://, or a file hash (MD5, SHA-1 or SHA-256).',
       );
+      // aria-describedby announces this inline error when focus returns to the field.
+      document.getElementById('scan-query')?.focus();
       return;
     }
     setValidationError(null);
@@ -56,7 +58,7 @@ export function ScanQueryForm({
         </Button>
       </div>
       {error ? (
-        <p id="scan-query-error" role="alert" className="mt-3 text-small text-malicious">
+        <p id="scan-query-error" className="mt-3 text-small text-malicious">
           {error}
         </p>
       ) : null}

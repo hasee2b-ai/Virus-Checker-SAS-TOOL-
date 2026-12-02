@@ -145,6 +145,10 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
       if (event.type === 'SUBMIT_FILE') {
         return { kind: 'hashing', name: event.name, size: event.size, progress: 0 };
       }
+      // A rejected file (empty, folder, several files) can arrive from any settled state.
+      if (event.type === 'FAIL') {
+        return { kind: 'error', error: { kind: event.errorKind, message: event.message } };
+      }
       return event.type === 'RESET' ? { kind: 'idle' } : state;
 
     case 'submitting':

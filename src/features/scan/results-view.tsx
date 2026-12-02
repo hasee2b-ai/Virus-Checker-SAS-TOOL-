@@ -148,7 +148,7 @@ export function ResultsView({ result, subject, uploaded }: ResultsViewProps): Re
 
       {others.length > 0 ? (
         <details className="group mt-4 border-b border-divider">
-          <summary className="flex min-h-11 cursor-pointer items-center text-body font-semibold after:ml-3 after:text-body after:text-accent after:content-['+'] group-open:after:content-['âˆ’']">
+          <summary className="flex min-h-11 cursor-pointer items-center text-body font-semibold after:ml-3 after:text-body after:text-accent after:content-['+'] group-open:after:content-['−']">
             All engines ({others.length})
           </summary>
           <table className="mb-4 w-full table-fixed border-collapse text-left">

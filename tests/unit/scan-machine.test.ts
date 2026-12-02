@@ -193,6 +193,11 @@ const transitions: ReadonlyArray<readonly [string, ScanState, ScanEvent, ScanSta
   ['any + RESET', scanning, { type: 'RESET' }, idle],
 ];
 
+const rejectedFromIdle: ReadonlyArray<readonly [string, ScanState, ScanEvent]> = [
+  ['idle + FAIL multiple', idle, { type: 'FAIL', errorKind: 'multiple', message: '' }],
+  ['idle + FAIL folder', idle, { type: 'FAIL', errorKind: 'folder', message: '' }],
+];
+
 const ignored: ReadonlyArray<readonly [string, ScanState, ScanEvent]> = [
   ['idle + PENDING', idle, { type: 'PENDING', status: 'queued', pollAfterSeconds: 15 }],
   ['submitting + SUBMIT_URL', submitting, { type: 'SUBMIT_URL', url: 'https://example.com/' }],
@@ -220,6 +225,14 @@ describe('scanReducer', () => {
 
   it.each(ignored)('ignores %s', (_label, state, event) => {
     expect(scanReducer(state, event)).toBe(state);
+  });
+
+  it.each(rejectedFromIdle)('shows %s in the status line', (_label, state, event) => {
+    const next = scanReducer(state, event);
+    expect(next.kind).toBe('error');
+    if (next.kind === 'error' && event.type === 'FAIL') {
+      expect(next.error.kind).toBe(event.errorKind);
+    }
   });
 
   it('drops the File reference after confirm, cancel and error', () => {

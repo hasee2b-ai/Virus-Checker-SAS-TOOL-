@@ -6,6 +6,7 @@ import { SiteHeader } from '@/components/site-header';
 import { SkipLink } from '@/components/skip-link';
 
 export const metadata: Metadata = {
+  title: 'Page not found',
   robots: { index: false, follow: false },
 };
 

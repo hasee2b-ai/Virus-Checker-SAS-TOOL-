@@ -37,9 +37,7 @@ describe('error message placement', () => {
         expect(input).toHaveAttribute('aria-describedby', 'scan-query-error');
         expect(document.getElementById('scan-query-error')).toHaveTextContent(message);
         expect(live?.textContent).toBe('');
-        expect(container.querySelector('[role="alert"]')).toBe(
-          document.getElementById('scan-query-error'),
-        );
+        expect(container.querySelector('[role="alert"]')).toBeNull();
       } else {
         expect(input).not.toHaveAttribute('aria-describedby');
         expect(document.getElementById('scan-query-error')).toBeNull();
