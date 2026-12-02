@@ -14,6 +14,7 @@ export interface SiteContent {
   readonly heroHeading: string;
   readonly tagline: string;
   readonly navLinks: readonly NavLink[];
+  readonly backToHome: string;
   readonly scanNote: string;
   readonly attribution: { readonly label: string; readonly href: string };
   readonly notAffiliated: string;
@@ -31,10 +32,13 @@ export const site: SiteContent = {
   heroHeading: 'Check any file or URL for malware',
   tagline:
     'Results come from VirusTotal, which compares what you submit against many security engines.',
+  // Hash-only hrefs are forbidden: the header appears on every page, so a bare
+  // #hash would resolve against /privacy and /terms instead of the home page.
   navLinks: [
-    { label: 'How it works', href: '#how-it-works' },
-    { label: 'FAQ', href: '#faq' },
+    { label: 'How it works', href: '/#how-it-works' },
+    { label: 'FAQ', href: '/#faq' },
   ],
+  backToHome: 'Back to home',
   scanNote:
     'Looking up a hash or checking a file sends only its fingerprint to VirusTotal. Uploaded files and submitted URLs are shared with VirusTotal and its security partners.',
   attribution: { label: 'Powered by VirusTotal', href: 'https://www.virustotal.com' },

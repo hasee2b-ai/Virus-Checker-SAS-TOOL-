@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LegalPage } from '@/components/legal-page';
 import { privacy } from '@/content/privacy';
+import { site } from '@/content/site';
 import { terms } from '@/content/terms';
 
 describe('legal pages', () => {
@@ -20,6 +21,26 @@ describe('legal pages', () => {
       expect(headings).toEqual(sections.map((section) => section.heading));
     },
   );
+
+  it('renders the back-to-home link last in main content, just before the footer', () => {
+    const { container } = render(
+      <LegalPage
+        title={privacy.title}
+        lastUpdated={privacy.lastUpdated}
+        sections={privacy.sections}
+      />,
+    );
+    const main = container.querySelector('main');
+    const back = Array.from(main?.querySelectorAll('a') ?? []).at(-1);
+    const heading = main?.querySelector('h1');
+    expect(back).toHaveAttribute('href', '/');
+    expect(back).toHaveTextContent(site.backToHome);
+    expect(back).toHaveClass('min-h-11');
+    expect(
+      heading && back && heading.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(main?.nextElementSibling?.tagName).toBe('FOOTER');
+  });
 
   it('renders external links with rel="noopener noreferrer"', () => {
     const { container } = render(

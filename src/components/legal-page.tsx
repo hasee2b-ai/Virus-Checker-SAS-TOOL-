@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { site } from '@/content/site';
+import { Container } from './container';
 import { SiteFooter } from './site-footer';
 import { SiteHeader } from './site-header';
 import { SkipLink } from './skip-link';
@@ -67,6 +70,14 @@ export function LegalPage({
             </section>
           ) : null}
         </Section>
+        <Container>
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center py-2 text-body text-accent underline decoration-1 underline-offset-4 hover:text-text"
+          >
+            {site.backToHome}
+          </Link>
+        </Container>
       </main>
       <SiteFooter />
     </>

@@ -651,16 +651,16 @@ test('target size: controls are at least 24x24 CSS px', async ({ page }) => {
   await page.goto('/');
   const inspect = async (): Promise<{ name: string; width: number; height: number }[]> =>
     page.evaluate(() =>
-      Array.from(document.querySelectorAll('button, #scan-query, label[for="scan-file"]')).map(
-        (element) => {
-          const rect = element.getBoundingClientRect();
-          return {
-            name: element.textContent.trim() || element.id || element.tagName,
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-          };
-        },
-      ),
+      Array.from(
+        document.querySelectorAll('button, #scan-query, label[for="scan-file"], main a[href="/"]'),
+      ).map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          name: element.textContent.trim() || element.id || element.tagName,
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        };
+      }),
     );
 
   for (const size of await inspect()) {
@@ -678,6 +678,17 @@ test('target size: controls are at least 24x24 CSS px', async ({ page }) => {
     expect(size.height, `${size.name} height`).toBeGreaterThanOrEqual(24);
   }
   console.table([...confirmSizes].filter((size) => size.width < 44 || size.height < 44));
+
+  await page.goto('/privacy');
+  const legalSizes = await inspect();
+  for (const size of legalSizes) {
+    expect(size.width, `${size.name} width`).toBeGreaterThanOrEqual(24);
+    expect(size.height, `${size.name} height`).toBeGreaterThanOrEqual(24);
+  }
+  const back = legalSizes.find((size) => size.name === 'Back to home');
+  expect(back).toBeDefined();
+  expect(back?.height).toBeGreaterThanOrEqual(44);
+  console.log('Back to home target:', back?.width, 'x', back?.height, 'CSS px');
 });
 
 test('names and structure: title, lang, h1, live region and alert usage', async ({ page }) => {
