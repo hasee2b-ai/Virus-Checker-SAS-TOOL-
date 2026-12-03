@@ -51,14 +51,14 @@ export const privacy = {
       paragraphs: [
         `Results are cached for up to ${formatDurationSeconds(
           MAX_RETENTION_SECONDS,
-        )} on our server and in a Redis database hosted by Upstash. A cached record can include the URL or file name you submitted, the file's fingerprints and VirusTotal's report. Cache keys are hashed. Temporary working records (which analysis belongs to which submitted URL or file) are kept for the same maximum. We do not keep your files.`,
+        )} on our server and, when Redis is configured, in a Redis database hosted by Upstash. A cached record can include the URL or file name you submitted, the file's fingerprints and VirusTotal's report. Cache keys are hashed. Temporary working records (which analysis belongs to which submitted URL or file) are kept for the same maximum. We do not keep your files.`,
       ],
     },
     {
       id: 'ip',
       heading: 'IP addresses and hosting',
       paragraphs: [
-        `IP addresses are used only for rate limiting and are held briefly, either in server memory or in Redis as a keyed hash (never the raw address), for up to ${formatDurationSeconds(
+        `IP addresses are used only for rate limiting. In server memory they are kept only while that serverless instance stays warm; in Redis they are held as a keyed hash (never the raw address) for up to ${formatDurationSeconds(
           maxIpWindowSeconds,
         )}. Our hosting provider (Vercel) may also log requests, including IP addresses and the address requested (which contains the hash for hash and file lookups).`,
       ],
@@ -81,7 +81,7 @@ export const privacy = {
       id: 'third-parties',
       heading: 'Third parties',
       paragraphs: [
-        'The third parties involved are VirusTotal, which supplies the reports, Vercel, which hosts this site, and Upstash, which hosts the temporary cache. VirusTotal’s and Upstash’s own terms and privacy notices are on their websites.',
+        'The third parties involved are VirusTotal, which supplies the reports, Vercel, which hosts this site, and Upstash, which hosts the temporary cache when Redis is configured. VirusTotal’s and Upstash’s own terms and privacy notices are on their websites.',
       ],
       links: [
         { label: 'VirusTotal website', href: VERIFIED_EXTERNAL_URLS.virusTotal },

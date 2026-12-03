@@ -74,8 +74,11 @@ describe('legal pages', () => {
     expect(container).toHaveTextContent(
       'VirusTotal’s and Upstash’s own terms and privacy notices are on their websites.',
     );
-    expect(container).toHaveTextContent('in a Redis database hosted by Upstash');
+    expect(container).toHaveTextContent(
+      'when Redis is configured, in a Redis database hosted by Upstash',
+    );
     expect(container).toHaveTextContent('Cache keys are hashed.');
+    expect(container).toHaveTextContent('kept only while that serverless instance stays warm');
     expect(container).toHaveTextContent('as a keyed hash (never the raw address)');
     expect(container).toHaveTextContent('Our hosting provider (Vercel) may also log requests');
     expect(container).toHaveTextContent('Our own application error logs contain only');

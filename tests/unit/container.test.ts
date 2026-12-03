@@ -1,11 +1,27 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment node
+import { afterEach, describe, expect, it } from 'vitest';
 import { InMemoryCacheStore } from '@/server/cache/in-memory-cache-store';
 import { QuotaGuardedScanProvider } from '@/server/clients/quota-guarded-scan-provider';
 import { createServerInfrastructure } from '@/server/container';
 import { createFetchStub, jsonResponse } from '../helpers/fetch';
 import { fileReportFound } from '../fixtures/vt-responses';
 
+const originalKey = process.env.VT_API_KEY;
+
+afterEach(() => {
+  if (originalKey === undefined) {
+    Reflect.deleteProperty(process.env, 'VT_API_KEY');
+  } else {
+    process.env.VT_API_KEY = originalKey;
+  }
+});
+
 describe('createServerInfrastructure', () => {
+  it('validates the ambient key instead of passing a blank value upstream', () => {
+    process.env.VT_API_KEY = '   ';
+    expect(() => createServerInfrastructure({ now: () => 0 })).toThrow('VT_API_KEY is missing');
+  });
+
   it('wires the concrete cache, limiter, client and quota decorator', async () => {
     const { fetchFn, calls } = createFetchStub([jsonResponse(fileReportFound)]);
     const infrastructure = createServerInfrastructure({

@@ -43,7 +43,7 @@ export const faqItems: readonly FaqItem[] = [
     id: 'data',
     question: 'What happens to what I submit?',
     answer:
-      'A lookup sends only the file’s SHA-256 fingerprint; the file is not sent. If you confirm an upload, the file passes through this site’s server on its way to VirusTotal and is not stored here. Uploaded files and submitted URLs are shared with VirusTotal and its security partners. Results are cached briefly, including in a database hosted by Upstash.',
+      'A lookup sends only the file’s SHA-256 fingerprint; the file is not sent. If you confirm an upload, the file passes through this site’s server on its way to VirusTotal and is not stored here. Uploaded files and submitted URLs are shared with VirusTotal and its security partners. Results are cached briefly, including, when Redis is configured, in a database hosted by Upstash.',
   },
   {
     id: 'limits',

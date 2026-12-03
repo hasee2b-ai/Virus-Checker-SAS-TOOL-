@@ -154,14 +154,27 @@ export function createServerInfrastructure(
     outboundDayLimiter =
       outboundDayLimiter ??
       makeLimiter('budget', VT_QUOTA.dayWindowMs, VT_QUOTA.requestsPerDay, 'sliding', true);
-    ipLimiters =
-      ipLimiters ??
-      (Object.fromEntries(
-        Object.entries(RATE_LIMITS).map(([name, rule]) => [
-          name,
-          makeLimiter('ip', rule.windowMs, rule.maxRequests, 'fixed'),
-        ]),
-      ) as unknown as IpLimiters);
+    ipLimiters = ipLimiters ?? {
+      submit: makeLimiter(
+        'ip',
+        RATE_LIMITS.submit.windowMs,
+        RATE_LIMITS.submit.maxRequests,
+        'fixed',
+      ),
+      lookup: makeLimiter(
+        'ip',
+        RATE_LIMITS.lookup.windowMs,
+        RATE_LIMITS.lookup.maxRequests,
+        'fixed',
+      ),
+      poll: makeLimiter('ip', RATE_LIMITS.poll.windowMs, RATE_LIMITS.poll.maxRequests, 'fixed'),
+      upload: makeLimiter(
+        'ip',
+        RATE_LIMITS.upload.windowMs,
+        RATE_LIMITS.upload.maxRequests,
+        'fixed',
+      ),
+    };
 
     if (!overrides.cooldown) {
       cooldown = new SharedCooldownStore(
@@ -180,14 +193,27 @@ export function createServerInfrastructure(
     outboundDayLimiter =
       outboundDayLimiter ??
       localLimiter(now, VT_QUOTA.dayWindowMs, VT_QUOTA.requestsPerDay, 'sliding');
-    ipLimiters =
-      ipLimiters ??
-      (Object.fromEntries(
-        Object.entries(RATE_LIMITS).map(([name, rule]) => [
-          name,
-          localLimiter(now, rule.windowMs, rule.maxRequests, 'fixed'),
-        ]),
-      ) as unknown as IpLimiters);
+    ipLimiters = ipLimiters ?? {
+      submit: localLimiter(
+        now,
+        RATE_LIMITS.submit.windowMs,
+        RATE_LIMITS.submit.maxRequests,
+        'fixed',
+      ),
+      lookup: localLimiter(
+        now,
+        RATE_LIMITS.lookup.windowMs,
+        RATE_LIMITS.lookup.maxRequests,
+        'fixed',
+      ),
+      poll: localLimiter(now, RATE_LIMITS.poll.windowMs, RATE_LIMITS.poll.maxRequests, 'fixed'),
+      upload: localLimiter(
+        now,
+        RATE_LIMITS.upload.windowMs,
+        RATE_LIMITS.upload.maxRequests,
+        'fixed',
+      ),
+    };
     log('storage: memory');
     if (env.VERCEL_ENV === 'production') {
       console.warn('Redis is not configured; rate limits and caches are per instance.');
@@ -197,7 +223,8 @@ export function createServerInfrastructure(
   const clock: Clock = { nowMs: now };
   const client = new VirusTotalClient({
     baseUrl: VT_API_BASE_URL,
-    apiKey: overrides.apiKey ?? env.VT_API_KEY ?? getServerEnv().VT_API_KEY,
+    // Always validate the ambient key; only explicit test overrides skip it.
+    apiKey: overrides.apiKey ?? getServerEnv().VT_API_KEY,
     fetchFn: overrides.fetchFn ?? fetch,
     timeoutMs: VT_REQUEST_TIMEOUT_MS,
     uploadTimeoutMs: UPLOAD_TIMEOUT_MS,

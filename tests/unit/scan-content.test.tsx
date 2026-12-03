@@ -46,6 +46,7 @@ describe('scan content and constants', () => {
     const dataFaq = faqItems.find((item) => item.id === 'data');
     expect(dataFaq?.answer).toContain('passes through this site’s server');
     expect(dataFaq?.answer).toContain('only the file’s SHA-256 fingerprint');
+    expect(dataFaq?.answer).toContain('when Redis is configured, in a database hosted by Upstash');
     const confirmStep = howItWorksSteps.find((step) => step.id === 'confirm');
     expect(confirmStep?.body).toContain('passes through this site’s server');
     expect(confirmStep?.body).toContain('not stored here');

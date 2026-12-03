@@ -77,6 +77,28 @@ describe('optional Redis env', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('accepts a completely empty injected environment without warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(resolveRedisEnv({})).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('treats blank variables as an empty environment', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(
+      resolveRedisEnv({
+        UPSTASH_REDIS_REST_URL: '',
+        UPSTASH_REDIS_REST_TOKEN: '',
+        KV_REST_API_URL: '',
+        KV_REST_API_TOKEN: '',
+      }),
+    ).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+    process.env.VT_API_KEY = '';
+    expect(isServerConfigured()).toBe(false);
+    expect(() => getServerEnv()).toThrow('VT_API_KEY is missing');
+  });
+
   it('uses the UPSTASH pair and prefers it over the KV fallback', () => {
     process.env.UPSTASH_REDIS_REST_URL = URL;
     process.env.UPSTASH_REDIS_REST_TOKEN = TOKEN;
