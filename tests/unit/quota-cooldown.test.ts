@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ScanResult } from '@/types';
+import { InMemoryCooldownStore } from '@/server/cooldown/in-memory-cooldown-store';
 import { QuotaGuardedScanProvider } from '@/server/clients/quota-guarded-scan-provider';
 import { QuotaExceededError, RateLimitedError } from '@/server/errors';
 import type { RateLimiter } from '@/server/rate-limit/rate-limiter';
@@ -43,7 +44,7 @@ describe('QuotaGuardedScanProvider upstream cooldown', () => {
       inner,
       minuteLimiter: unlimited,
       dayLimiter: unlimited,
-      now: () => now,
+      cooldown: new InMemoryCooldownStore(() => now),
     });
 
     await expect(provider.getFileReport(hash)).rejects.toBeInstanceOf(RateLimitedError);
@@ -72,7 +73,7 @@ describe('QuotaGuardedScanProvider upstream cooldown', () => {
       inner,
       minuteLimiter: limiter,
       dayLimiter: limiter,
-      now: () => now,
+      cooldown: new InMemoryCooldownStore(() => now),
     });
 
     await expect(provider.getFileReport(hash)).rejects.toBeInstanceOf(QuotaExceededError);

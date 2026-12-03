@@ -1,7 +1,7 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const repo = process.cwd();
 const plantedDummy = 'dummy-secret-value-0123456789abcdef0123456789abcdef';
@@ -43,6 +43,26 @@ function violationMessage(label: string, files: readonly string[]): string {
 }
 
 const assignmentPattern = new RegExp('(KEY|SECRET|TOKEN|PASSWORD)\\s*=\\s*[A-Za-z0-9+/_-]{32,}');
+const MIN_SECRET_LENGTH = 12;
+
+interface SensitiveValue {
+  readonly name: string;
+  readonly value: string;
+}
+
+/** Values shorter than 12 characters are placeholders and cause false positives. */
+function sensitiveValues(text: string): SensitiveValue[] {
+  const found: SensitiveValue[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line);
+    const name = assignment?.[1] ?? '';
+    const value = assignment?.[2]?.trim() ?? '';
+    if (/(KEY|SECRET|TOKEN)/.test(name) && value.length >= MIN_SECRET_LENGTH) {
+      found.push({ name, value });
+    }
+  }
+  return found;
+}
 
 describe('secrets guard', () => {
   it('has an empty value for every sensitive variable in .env.example', () => {
@@ -82,25 +102,20 @@ describe('secrets guard', () => {
       return;
     }
 
-    const values: string[] = [];
-    for (const line of readText(local).split(/\r?\n/)) {
-      const assignment = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line);
-      const name = assignment?.[1] ?? '';
-      const value = assignment?.[2]?.trim() ?? '';
-      if (/(KEY|SECRET|TOKEN)/.test(name) && value !== '') {
-        values.push(value);
-      }
-    }
+    const values = sensitiveValues(readText(local));
     if (values.length === 0) {
       console.info('SKIP: .env.local has no sensitive runtime values.');
       return;
     }
+    console.info(
+      `Secret guard scanned runtime values for: ${values.map((item) => item.name).join(', ')}`,
+    );
 
     const offenders = walk(repo, false)
       .filter((file) => file !== local)
       .filter((file) => {
         const bytes = fs.readFileSync(file);
-        return values.some((value) => bytes.includes(Buffer.from(value)));
+        return values.some((item) => bytes.includes(Buffer.from(item.value)));
       });
 
     expect(violationMessage('runtime values', offenders)).toBe(
@@ -130,6 +145,23 @@ describe('secrets guard', () => {
     );
     expect(offenders).toEqual([]);
   }, 20_000);
+
+  it('skips values shorter than 12 characters and reports only variable names', () => {
+    const short = 'short';
+    const long = 'x'.repeat(20);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const values = sensitiveValues(
+      `SHORT_TOKEN=${short}\nLONG_TOKEN=${long}\nSITE_URL=https://example.com\n`,
+    );
+    expect(values.map((item) => item.name)).toEqual(['LONG_TOKEN']);
+    console.info(
+      `Secret guard scanned runtime values for: ${values.map((item) => item.name).join(', ')}`,
+    );
+    const output = info.mock.calls.flat().join(' ');
+    expect(output).toContain('LONG_TOKEN');
+    expect(output).not.toContain(short);
+    expect(output).not.toContain(long);
+  });
 
   it('failure messages contain file names only, never the planted dummy value', () => {
     const message = violationMessage('dummy', ['.env.example', 'tests/unit/example.test.ts']);

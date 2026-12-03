@@ -4,8 +4,8 @@ import { createCoalescer } from '@/lib/coalesce';
 import { sha256Hex } from '@/lib/hash';
 import {
   CACHE_MAX_ENTRIES,
-  RATE_LIMIT_MAX_KEYS,
   RATE_LIMITS,
+  RATE_LIMIT_MAX_KEYS,
   UPLOAD_TIMEOUT_MS,
   VT_API_BASE_URL,
   VT_QUOTA,
@@ -13,16 +13,29 @@ import {
 } from '@/lib/constants';
 import type { CacheStore } from './cache/cache-store';
 import { InMemoryCacheStore } from './cache/in-memory-cache-store';
+import { InMemoryCooldownStore } from './cooldown/in-memory-cooldown-store';
+import { RedisCooldownStore } from './cooldown/redis-cooldown-store';
+import { SharedCooldownStore } from './cooldown/shared-cooldown-store';
+import type { CooldownStore } from './cooldown/cooldown-store';
 import { QuotaGuardedScanProvider } from './clients/quota-guarded-scan-provider';
 import type { FetchLike } from './clients/virus-total-client';
 import { VirusTotalClient } from './clients/virus-total-client';
 import type { ScanProvider } from './clients/scan-provider';
-import { getServerEnv, isServerConfigured } from './config/env';
+import { getServerEnv, isServerConfigured, resolveRedisEnv } from './config/env';
 import type { RateLimiter } from './rate-limit/rate-limiter';
 import { InMemoryRateLimiter } from './rate-limit/in-memory-rate-limiter';
+import { CircuitBreaker } from './redis/circuit-breaker';
+import { redisEnvironment } from './redis/keys';
+import { RedisClient, type RedisFetch } from './redis/redis-client';
+import { ResilientCacheStore } from './redis/resilient-cache-store';
+import { ResilientRateLimiter } from './redis/resilient-rate-limiter';
+import { UpstashCacheStore } from './redis/upstash-cache-store';
+import { UpstashRateLimiter } from './redis/upstash-rate-limiter';
 import { ServerNotConfiguredError } from './errors';
 import type { Clock } from './services/clock';
 import { ScanService } from './services/scan-service';
+
+export type InfrastructureEnv = Record<string, string | undefined>;
 
 export interface IpLimiters {
   readonly submit: RateLimiter;
@@ -33,6 +46,7 @@ export interface IpLimiters {
 
 export interface ServerInfrastructure {
   readonly cache: CacheStore;
+  readonly cooldown: CooldownStore;
   readonly outboundMinuteLimiter: RateLimiter;
   readonly outboundDayLimiter: RateLimiter;
   readonly scanProvider: ScanProvider;
@@ -40,24 +54,35 @@ export interface ServerInfrastructure {
   readonly ipLimiters: IpLimiters;
 }
 
-/** Test seams: callers can replace any infrastructure piece via constructor injection. */
+/** Test seams: every ambient input can be replaced; this is the only wiring point. */
 export interface InfrastructureOverrides {
   readonly cache?: CacheStore;
+  readonly cooldown?: CooldownStore;
   readonly minuteLimiter?: RateLimiter;
   readonly dayLimiter?: RateLimiter;
   readonly fetchFn?: FetchLike;
   readonly apiKey?: string;
   readonly now?: () => number;
   readonly ipLimiters?: IpLimiters;
+  readonly env?: InfrastructureEnv;
+  readonly redisFetch?: RedisFetch;
+  readonly logger?: (line: string) => void;
 }
 
-function createIpLimiter(now: () => number, maxRequests: number): RateLimiter {
+type Strategy = 'sliding' | 'fixed';
+
+function localLimiter(
+  now: () => number,
+  windowMs: number,
+  maxRequests: number,
+  strategy: Strategy,
+): RateLimiter {
   return new InMemoryRateLimiter({
     now,
-    windowMs: RATE_LIMITS.submit.windowMs,
+    windowMs,
     maxRequests,
     maxKeys: RATE_LIMIT_MAX_KEYS,
-    strategy: 'fixed',
+    strategy,
   });
 }
 
@@ -68,31 +93,111 @@ function createIpLimiter(now: () => number, maxRequests: number): RateLimiter {
 export function createServerInfrastructure(
   overrides: InfrastructureOverrides = {},
 ): ServerInfrastructure {
+  const env = overrides.env ?? process.env;
   const now = overrides.now ?? (() => Date.now());
-  const clock: Clock = { nowMs: now };
-  const cache = overrides.cache ?? new InMemoryCacheStore({ now, maxEntries: CACHE_MAX_ENTRIES });
-  const outboundMinuteLimiter =
-    overrides.minuteLimiter ??
-    new InMemoryRateLimiter({
-      now,
-      windowMs: VT_QUOTA.minuteWindowMs,
-      maxRequests: VT_QUOTA.requestsPerMinute,
-      maxKeys: RATE_LIMIT_MAX_KEYS,
-      strategy: 'sliding',
+  const log =
+    overrides.logger ??
+    ((line: string) => {
+      console.info(line);
     });
-  const outboundDayLimiter =
-    overrides.dayLimiter ??
-    new InMemoryRateLimiter({
-      now,
-      windowMs: VT_QUOTA.dayWindowMs,
-      maxRequests: VT_QUOTA.requestsPerDay,
-      maxKeys: RATE_LIMIT_MAX_KEYS,
-      strategy: 'sliding',
-    });
+  const redis = resolveRedisEnv(env);
+  const tier = redisEnvironment(env.VERCEL_ENV);
 
+  let cache: CacheStore;
+  let outboundMinuteLimiter: RateLimiter | undefined = overrides.minuteLimiter;
+  let outboundDayLimiter: RateLimiter | undefined = overrides.dayLimiter;
+  let cooldown: CooldownStore = overrides.cooldown ?? new InMemoryCooldownStore(now);
+  let ipLimiters: IpLimiters | undefined = overrides.ipLimiters;
+
+  if (redis) {
+    const client = new RedisClient({
+      baseUrl: redis.url,
+      token: redis.token,
+      fetch: overrides.redisFetch ?? fetch,
+    });
+    const breaker = new CircuitBreaker({ now });
+
+    cache =
+      overrides.cache ??
+      new ResilientCacheStore(
+        new UpstashCacheStore({ client, namespace: 'cache', env: tier }),
+        new InMemoryCacheStore({ now, maxEntries: CACHE_MAX_ENTRIES }),
+        { breaker, log },
+      );
+
+    const makeLimiter = (
+      namespace: string,
+      windowMs: number,
+      maxRequests: number,
+      strategy: Strategy,
+      shared = false,
+    ): RateLimiter =>
+      new ResilientRateLimiter(
+        new UpstashRateLimiter({
+          client,
+          token: redis.token,
+          namespace,
+          env: tier,
+          now,
+          windowMs,
+          maxRequests,
+          strategy,
+          shared,
+        }),
+        localLimiter(now, windowMs, maxRequests, strategy),
+        { breaker, log },
+      );
+
+    outboundMinuteLimiter =
+      outboundMinuteLimiter ??
+      makeLimiter('budget', VT_QUOTA.minuteWindowMs, VT_QUOTA.requestsPerMinute, 'sliding', true);
+    outboundDayLimiter =
+      outboundDayLimiter ??
+      makeLimiter('budget', VT_QUOTA.dayWindowMs, VT_QUOTA.requestsPerDay, 'sliding', true);
+    ipLimiters =
+      ipLimiters ??
+      (Object.fromEntries(
+        Object.entries(RATE_LIMITS).map(([name, rule]) => [
+          name,
+          makeLimiter('ip', rule.windowMs, rule.maxRequests, 'fixed'),
+        ]),
+      ) as unknown as IpLimiters);
+
+    if (!overrides.cooldown) {
+      cooldown = new SharedCooldownStore(
+        new InMemoryCooldownStore(now),
+        new RedisCooldownStore(client, now),
+        breaker,
+        log,
+      );
+    }
+    log('storage: redis');
+  } else {
+    cache = overrides.cache ?? new InMemoryCacheStore({ now, maxEntries: CACHE_MAX_ENTRIES });
+    outboundMinuteLimiter =
+      outboundMinuteLimiter ??
+      localLimiter(now, VT_QUOTA.minuteWindowMs, VT_QUOTA.requestsPerMinute, 'sliding');
+    outboundDayLimiter =
+      outboundDayLimiter ??
+      localLimiter(now, VT_QUOTA.dayWindowMs, VT_QUOTA.requestsPerDay, 'sliding');
+    ipLimiters =
+      ipLimiters ??
+      (Object.fromEntries(
+        Object.entries(RATE_LIMITS).map(([name, rule]) => [
+          name,
+          localLimiter(now, rule.windowMs, rule.maxRequests, 'fixed'),
+        ]),
+      ) as unknown as IpLimiters);
+    log('storage: memory');
+    if (env.VERCEL_ENV === 'production') {
+      console.warn('Redis is not configured; rate limits and caches are per instance.');
+    }
+  }
+
+  const clock: Clock = { nowMs: now };
   const client = new VirusTotalClient({
     baseUrl: VT_API_BASE_URL,
-    apiKey: overrides.apiKey ?? getServerEnv().VT_API_KEY,
+    apiKey: overrides.apiKey ?? env.VT_API_KEY ?? getServerEnv().VT_API_KEY,
     fetchFn: overrides.fetchFn ?? fetch,
     timeoutMs: VT_REQUEST_TIMEOUT_MS,
     uploadTimeoutMs: UPLOAD_TIMEOUT_MS,
@@ -102,14 +207,8 @@ export function createServerInfrastructure(
     inner: client,
     minuteLimiter: outboundMinuteLimiter,
     dayLimiter: outboundDayLimiter,
-    now,
+    cooldown,
   });
-  const ipLimiters = overrides.ipLimiters ?? {
-    submit: createIpLimiter(now, RATE_LIMITS.submit.maxRequests),
-    lookup: createIpLimiter(now, RATE_LIMITS.lookup.maxRequests),
-    poll: createIpLimiter(now, RATE_LIMITS.poll.maxRequests),
-    upload: createIpLimiter(now, RATE_LIMITS.upload.maxRequests),
-  };
   const scanService = new ScanService({
     provider: scanProvider,
     cache,
@@ -120,6 +219,7 @@ export function createServerInfrastructure(
 
   return Object.freeze({
     cache,
+    cooldown,
     outboundMinuteLimiter,
     outboundDayLimiter,
     scanProvider,

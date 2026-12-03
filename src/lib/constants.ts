@@ -6,6 +6,8 @@ export const APP_NAME = 'Clearscan';
 /** Only HTTPS URLs verified with a plain unauthenticated GET may go here. */
 export const VERIFIED_EXTERNAL_URLS = {
   virusTotal: 'https://www.virustotal.com',
+  // Plain unauthenticated GET returned 200 on 2026-12-02.
+  upstash: 'https://upstash.com',
 } as const;
 
 export const LIMITS = {
@@ -136,6 +138,13 @@ export const VT_QUOTA = {
 export const VT_REQUEST_TIMEOUT_MS = 8_000;
 /** After an upstream 429/quota error, block all outbound calls for this long. */
 export const VT_UPSTREAM_COOLDOWN_SECONDS = 60;
+
+/** Longest-lived record we keep; derived so new TTLs raise it automatically. */
+export const MAX_RETENTION_SECONDS = Math.max(
+  ...Object.values(CACHE_TTL_SECONDS),
+  UPLOAD_DEDUPE_TTL_SECONDS,
+  VT_UPSTREAM_COOLDOWN_SECONDS,
+);
 
 export const CACHE_MAX_ENTRIES = 500;
 export const RATE_LIMIT_MAX_KEYS = 10_000;

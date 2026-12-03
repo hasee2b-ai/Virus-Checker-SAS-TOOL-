@@ -57,7 +57,7 @@ describe('legal pages', () => {
     }
   });
 
-  it('links only to the verified VirusTotal website and states logging accurately', () => {
+  it('links only to the verified websites and states retention and logging accurately', () => {
     const { container } = render(
       <LegalPage
         title={privacy.title}
@@ -66,16 +66,18 @@ describe('legal pages', () => {
       />,
     );
     const main = container.querySelector('main');
-    expect(main?.querySelectorAll('a[href^="https://"]')).toHaveLength(1);
-    expect(main?.querySelector('a[href^="https://"]')).toHaveAttribute(
-      'href',
+    const links = [...(main?.querySelectorAll('a[href^="https://"]') ?? [])];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
       'https://www.virustotal.com',
-    );
+      'https://upstash.com',
+    ]);
     expect(container).toHaveTextContent(
-      'VirusTotal’s own terms and privacy notice are on its website.',
+      'VirusTotal’s and Upstash’s own terms and privacy notices are on their websites.',
     );
-    expect(container).toHaveTextContent('may log each request, including your IP address');
-    expect(container).toHaveTextContent('which for a hash or file lookup contains the hash');
+    expect(container).toHaveTextContent('in a Redis database hosted by Upstash');
+    expect(container).toHaveTextContent('Cache keys are hashed.');
+    expect(container).toHaveTextContent('as a keyed hash (never the raw address)');
+    expect(container).toHaveTextContent('Our hosting provider (Vercel) may also log requests');
     expect(container).toHaveTextContent('Our own application error logs contain only');
   });
 
@@ -102,6 +104,39 @@ describe('legal pages', () => {
       'href',
       'mailto:hello@example.com',
     );
+  });
+
+  it('derives the retention text from MAX_RETENTION_SECONDS', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/constants', async () => {
+      const actual = await vi.importActual<Record<string, unknown>>('@/lib/constants');
+      return { ...actual, MAX_RETENTION_SECONDS: 7200 };
+    });
+    try {
+      const fresh = await import('@/content/privacy');
+      const text = fresh.privacy.sections.map((section) => section.paragraphs.join(' ')).join(' ');
+      expect(text).toContain('up to 2 hours');
+    } finally {
+      vi.resetModules();
+    }
+  });
+
+  it('derives the IP window text from RATE_LIMITS', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/constants', async () => {
+      const actual = await vi.importActual<Record<string, unknown>>('@/lib/constants');
+      return {
+        ...actual,
+        RATE_LIMITS: { submit: { windowMs: 120_000, maxRequests: 3 } },
+      };
+    });
+    try {
+      const fresh = await import('@/content/privacy');
+      const text = fresh.privacy.sections.map((section) => section.paragraphs.join(' ')).join(' ');
+      expect(text).toContain('for up to 2 minutes');
+    } finally {
+      vi.resetModules();
+    }
   });
 
   it('changes the stated numbers when a shared constant is mocked', async () => {

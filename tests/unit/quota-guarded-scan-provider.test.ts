@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { VT_QUOTA } from '@/lib/constants';
 import type { AnalysisState, ScanResult } from '@/types';
+import { InMemoryCooldownStore } from '@/server/cooldown/in-memory-cooldown-store';
 import { RateLimitedError } from '@/server/errors';
 import { InMemoryRateLimiter } from '@/server/rate-limit/in-memory-rate-limiter';
 import type { RateLimiter } from '@/server/rate-limit/rate-limiter';
@@ -69,6 +70,7 @@ describe('QuotaGuardedScanProvider', () => {
       inner: makeInner(mocks),
       minuteLimiter: minute,
       dayLimiter: day,
+      cooldown: new InMemoryCooldownStore(() => 0),
     });
 
     await expect(provider.getFileReport(hash)).resolves.toEqual(result);
@@ -86,6 +88,7 @@ describe('QuotaGuardedScanProvider', () => {
       inner: makeInner(mocks),
       minuteLimiter: makeLimiter(1),
       dayLimiter: makeLimiter(5),
+      cooldown: new InMemoryCooldownStore(() => 0),
     });
 
     await provider.getFileReport(hash);
@@ -117,6 +120,7 @@ describe('QuotaGuardedScanProvider', () => {
       inner: makeInner(mocks),
       minuteLimiter: minute,
       dayLimiter: day,
+      cooldown: new InMemoryCooldownStore(() => 0),
     });
 
     await expect(
@@ -132,6 +136,7 @@ describe('QuotaGuardedScanProvider', () => {
       inner: makeInner(mocks),
       minuteLimiter: makeLimiter(5),
       dayLimiter: makeLimiter(1),
+      cooldown: new InMemoryCooldownStore(() => 0),
     });
 
     await provider.submitUrl('https://example.com');

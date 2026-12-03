@@ -55,13 +55,21 @@ describe('layer boundaries', () => {
     }
   });
 
-  it('keeps Redis adapters out of client and route code', () => {
-    const roots = ['components', 'features', 'lib', path.join('app', 'api')];
-    for (const root of roots) {
-      for (const file of listFiles(path.join(sourceRoot, root))) {
-        if (/\.(ts|tsx)$/.test(file)) {
-          expect(fs.readFileSync(file, 'utf8'), file).not.toMatch(/server\/redis/);
-        }
+  it('keeps Redis adapters behind the server layer', () => {
+    const serverRoot = path.join(sourceRoot, 'server');
+    const compositionRoot = path.join(sourceRoot, 'server', 'container.ts');
+    for (const file of listFiles(sourceRoot)) {
+      if (!/\.(ts|tsx)$/.test(file)) {
+        continue;
+      }
+      const source = fs.readFileSync(file, 'utf8');
+      if (!file.startsWith(serverRoot)) {
+        expect(source, file).not.toMatch(/from ['"][^'"]*server\/redis/);
+      }
+      if (file !== compositionRoot && !file.startsWith(path.join(serverRoot, 'redis'))) {
+        expect(source, file).not.toMatch(
+          /new (RedisClient|UpstashCacheStore|UpstashRateLimiter|RedisCooldownStore|ResilientCacheStore|ResilientRateLimiter|SharedCooldownStore)\b/,
+        );
       }
     }
   });

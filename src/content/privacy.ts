@@ -1,10 +1,11 @@
 import {
-  CACHE_TTL_SECONDS,
   HASH_MAX_BYTES,
+  MAX_RETENTION_SECONDS,
+  RATE_LIMITS,
   UPLOAD_MAX_BYTES,
   VERIFIED_EXTERNAL_URLS,
 } from '@/lib/constants';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatDurationSeconds } from '@/lib/format';
 import { LEGAL_LAST_UPDATED } from './site';
 
 export interface LegalLink {
@@ -18,6 +19,9 @@ export interface LegalSection {
   readonly paragraphs: readonly string[];
   readonly links?: readonly LegalLink[];
 }
+
+const maxIpWindowSeconds =
+  Math.max(...Object.values(RATE_LIMITS).map((rule) => rule.windowMs)) / 1000;
 
 export const privacy = {
   title: 'Privacy Policy',
@@ -45,17 +49,18 @@ export const privacy = {
       id: 'retention',
       heading: 'How long results are kept',
       paragraphs: [
-        `Results may be cached on our server for up to ${String(
-          CACHE_TTL_SECONDS.analysisResult,
-        )} seconds. We do not keep your files.`,
+        `Results are cached for up to ${formatDurationSeconds(
+          MAX_RETENTION_SECONDS,
+        )} on our server and in a Redis database hosted by Upstash. A cached record can include the URL or file name you submitted, the file's fingerprints and VirusTotal's report. Cache keys are hashed. Temporary working records (which analysis belongs to which submitted URL or file) are kept for the same maximum. We do not keep your files.`,
       ],
     },
     {
       id: 'ip',
       heading: 'IP addresses and hosting',
-      // UPDATE when rate limiting moves to Redis
       paragraphs: [
-        'IP addresses are used for rate limiting and held briefly in server memory. Our hosting provider (Vercel) may log each request, including your IP address and the address requested, which for a hash or file lookup contains the hash.',
+        `IP addresses are used only for rate limiting and are held briefly, either in server memory or in Redis as a keyed hash (never the raw address), for up to ${formatDurationSeconds(
+          maxIpWindowSeconds,
+        )}. Our hosting provider (Vercel) may also log requests, including IP addresses and the address requested (which contains the hash for hash and file lookups).`,
       ],
     },
     {
@@ -76,9 +81,12 @@ export const privacy = {
       id: 'third-parties',
       heading: 'Third parties',
       paragraphs: [
-        'The two third parties involved are VirusTotal, which supplies the reports, and Vercel, which hosts this site. VirusTotal’s own terms and privacy notice are on its website.',
+        'The third parties involved are VirusTotal, which supplies the reports, Vercel, which hosts this site, and Upstash, which hosts the temporary cache. VirusTotal’s and Upstash’s own terms and privacy notices are on their websites.',
       ],
-      links: [{ label: 'VirusTotal website', href: VERIFIED_EXTERNAL_URLS.virusTotal }],
+      links: [
+        { label: 'VirusTotal website', href: VERIFIED_EXTERNAL_URLS.virusTotal },
+        { label: 'Upstash website', href: VERIFIED_EXTERNAL_URLS.upstash },
+      ],
     },
   ] satisfies readonly LegalSection[],
 };

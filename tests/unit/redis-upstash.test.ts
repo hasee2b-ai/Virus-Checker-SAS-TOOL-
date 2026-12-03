@@ -145,6 +145,32 @@ describe('error mapping and secrecy', () => {
     });
   });
 
+  it('maps a discarded /multi-exec transaction to a fixed, safe command error', async () => {
+    const cannedFetch = (): Promise<Response> =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: `ERR discarded for ${TOKEN} at ${HOST}` }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    const client = new RedisClient({ baseUrl: HOST, token: TOKEN, fetch: cannedFetch });
+    try {
+      await client.transaction([
+        ['SET', `${HOST}/${TOKEN}`, 'value'],
+        ['GET', `${HOST}/${TOKEN}`],
+      ]);
+      expect.unreachable('a discarded transaction must reject');
+    } catch (error: unknown) {
+      expect(error).toBeInstanceOf(RedisError);
+      expect(error).toMatchObject({ kind: 'command' });
+      expect((error as RedisError).message).toBe('Redis command failed.');
+      const text = `${(error as RedisError).message} ${JSON.stringify(error)}`;
+      expect(text).not.toContain(TOKEN);
+      expect(text).not.toContain(HOST);
+      expect(text).not.toContain('Bearer');
+    }
+  });
+
   it('never leaks the token, host, headers or key names in errors or logs', async () => {
     const { client, fake } = setup();
     const logs: string[] = [];

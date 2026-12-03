@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHmac, randomUUID } from 'node:crypto';
 import type { RateLimitDecision, RateLimiter } from '@/server/rate-limit/rate-limiter';
-import { redisKey, type RedisEnvironment } from './keys';
+import { budgetKey, redisKey, type RedisEnvironment } from './keys';
 import type { RedisClient } from './redis-client';
 
 /** Raw IPs never reach Redis; the HMAC key is the server-side Redis token. */
@@ -18,6 +18,8 @@ export interface UpstashRateLimiterOptions {
   readonly windowMs: number;
   readonly maxRequests: number;
   readonly strategy?: 'sliding' | 'fixed';
+  /** Shared budget keys protect one upstream key and omit the env segment. */
+  readonly shared?: boolean;
 }
 
 function countOf(value: unknown): number {
@@ -35,6 +37,7 @@ export class UpstashRateLimiter implements RateLimiter {
   private readonly windowMs: number;
   private readonly maxRequests: number;
   private readonly strategy: 'sliding' | 'fixed';
+  private readonly shared: boolean;
 
   constructor(options: UpstashRateLimiterOptions) {
     this.client = options.client;
@@ -45,10 +48,12 @@ export class UpstashRateLimiter implements RateLimiter {
     this.windowMs = options.windowMs;
     this.maxRequests = options.maxRequests;
     this.strategy = options.strategy ?? 'sliding';
+    this.shared = options.shared ?? false;
   }
 
   async consume(key: string): Promise<RateLimitDecision> {
-    const redisKeyName = redisKey(this.namespace, hashedIp(key, this.token), this.env);
+    const alias = hashedIp(key, this.token);
+    const redisKeyName = this.shared ? budgetKey(alias) : redisKey(this.namespace, alias, this.env);
     return this.strategy === 'sliding'
       ? this.consumeSliding(redisKeyName)
       : this.consumeFixed(redisKeyName);
