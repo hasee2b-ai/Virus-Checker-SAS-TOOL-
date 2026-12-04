@@ -30,7 +30,11 @@ describe('configuration-driven content', () => {
 
     expect(text(withRedis)).toContain('in a Redis database hosted by Upstash');
     expect(text(withRedis)).toContain('held in Redis as a keyed hash');
+    expect(text(withRedis)).toContain(
+      'If Redis is temporarily unavailable, they are held in server memory only while that serverless instance stays warm.',
+    );
     expect(text(without)).not.toContain('Upstash');
+    expect(text(without)).not.toContain('Redis');
     expect(text(without)).toContain('on our server only.');
     expect(text(without)).toContain(
       'held in server memory while the serverless instance stays warm',

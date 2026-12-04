@@ -37,9 +37,9 @@ export function buildPrivacy({ redisConfigured }: ContentFlags) {
         MAX_RETENTION_SECONDS,
       )} on our server only.`;
   const ip = redisConfigured
-    ? `IP addresses are used only for rate limiting and are held in Redis as a keyed hash (never the raw address) for up to ${formatDurationSeconds(
+    ? `IP addresses are used only for rate limiting. They are held in Redis as a keyed hash (never the raw address) for up to ${formatDurationSeconds(
         maxIpWindowSeconds,
-      )}.`
+      )}. If Redis is temporarily unavailable, they are held in server memory only while that serverless instance stays warm.`
     : 'IP addresses are used only for rate limiting and are held in server memory while the serverless instance stays warm.';
 
   return {

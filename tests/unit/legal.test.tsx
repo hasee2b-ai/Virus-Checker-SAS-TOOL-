@@ -77,6 +77,9 @@ describe('legal pages', () => {
     expect(container).toHaveTextContent('on our server and in a Redis database hosted by Upstash');
     expect(container).toHaveTextContent('Cache keys are hashed.');
     expect(container).toHaveTextContent('held in Redis as a keyed hash (never the raw address)');
+    expect(container).toHaveTextContent(
+      'If Redis is temporarily unavailable, they are held in server memory only while that serverless instance stays warm.',
+    );
     expect(container).toHaveTextContent('Our hosting provider (Vercel) may also log requests');
     expect(container).toHaveTextContent('Our own application error logs contain only');
   });
