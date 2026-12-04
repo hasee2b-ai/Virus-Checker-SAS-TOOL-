@@ -11,6 +11,12 @@ const cases: ReadonlyArray<readonly [number, number, number, string]> = [
 ];
 
 describe('describeDetections', () => {
+  it('does not claim an engine finding when no engines reported', () => {
+    expect(describeDetections({ malicious: 0, suspicious: 0, total: 0 }, 'file')).toBe(
+      'No engines reported for this file yet.',
+    );
+  });
+
   it.each(cases)('describes m=%i s=%i t=%i', (malicious, suspicious, total, expected) => {
     expect(describeDetections({ malicious, suspicious, total }, 'URL')).toBe(expected);
   });

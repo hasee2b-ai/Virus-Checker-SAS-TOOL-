@@ -74,6 +74,11 @@ describe('layer boundaries', () => {
     }
   });
 
+  it('marks the validated env module as server-only', () => {
+    const source = fs.readFileSync(path.join(sourceRoot, 'server', 'config', 'env.ts'), 'utf8');
+    expect(source).toContain("import 'server-only'");
+  });
+
   it('marks every Redis adapter as server-only', () => {
     const files = listFiles(path.join(sourceRoot, 'server', 'redis')).filter((file) =>
       /\.(ts|tsx)$/.test(file),

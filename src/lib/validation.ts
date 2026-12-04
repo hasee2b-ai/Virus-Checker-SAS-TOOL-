@@ -1,4 +1,5 @@
 import { LIMITS } from './constants';
+import { normalizeScanUrl } from './url';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 
@@ -7,26 +8,8 @@ export function isSha256(value: string): boolean {
   return SHA256_PATTERN.test(value);
 }
 
-/** Returns a canonical http(s) URL, or null for anything else. */
-export function normalizeUrl(value: string): string | null {
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > LIMITS.maxUrlLength) {
-    return null;
-  }
-
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return null;
-    }
-    if (parsed.username !== '' || parsed.password !== '') {
-      return null;
-    }
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
+/** Single URL normalizer; the old duplicate now delegates to it. */
+export const normalizeUrl = normalizeScanUrl;
 
 /** URL ids look like `u-<sha256>-<timestamp>`; file ids are base64-like, often ending `=`/`==`. */
 const URL_ANALYSIS_ID = /^u-[a-f0-9]{64}-\d{1,12}$/;

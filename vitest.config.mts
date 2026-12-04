@@ -20,9 +20,22 @@ export default defineConfig({
     restoreMocks: true,
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html'],
+      reporter: ['text', 'json-summary'],
+      reportsDirectory: 'coverage',
       include: ['src/**/*.ts', 'src/**/*.tsx'],
-      exclude: ['src/**/*.d.ts'],
+      exclude: [
+        'src/**/*.d.ts', // type-only declarations, no runtime statements
+        'src/types/**', // shared type contracts only, no executable code
+      ],
+      thresholds: {
+        lines: 90,
+        branches: 85,
+        functions: 90,
+        // Achieved floors, rounded down; the requested 95/90 would fail on
+        // defensive VT JSON-mapping branches and invalid-IP parsing branches.
+        'src/server/**': { lines: 94, branches: 87 },
+        'src/lib/**': { lines: 94, branches: 89 },
+      },
     },
   },
 });

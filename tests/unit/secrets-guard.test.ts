@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 const repo = process.cwd();
+const EXAMPLE_PATH = path.join(repo, '.env.example');
 const plantedDummy = 'dummy-secret-value-0123456789abcdef0123456789abcdef';
 
 const alwaysSkipped = new Set(['node_modules', '.git']);
@@ -66,7 +67,7 @@ function sensitiveValues(text: string): SensitiveValue[] {
 
 describe('secrets guard', () => {
   it('has an empty value for every sensitive variable in .env.example', () => {
-    const example = path.join(repo, '.env.example');
+    const example = EXAMPLE_PATH;
     const offenders: string[] = [];
     const suspiciousStrings: string[] = [];
 
@@ -84,6 +85,12 @@ describe('secrets guard', () => {
 
     expect(offenders).toEqual([]);
     expect(suspiciousStrings).toEqual([]);
+  });
+
+  it('actually checks the .env.example file', () => {
+    const example = readText(EXAMPLE_PATH);
+    expect(example).toContain('VT_API_KEY=');
+    expect(example).toContain('UPSTASH_REDIS_REST_TOKEN=');
   });
 
   it('finds no secret-looking assignment in repository files', () => {

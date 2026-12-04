@@ -9,6 +9,48 @@ const INTERNAL_HOST_SUFFIXES = [
   '.example',
 ];
 
+/**
+ * inet_aton-style forms (decimal, octal, hex and shortened) all resolve to an
+ * IPv4 address; expand them before the private-range check.
+ */
+function expandIpv4(host: string): string | null {
+  if (/^\d+$/.test(host)) {
+    const value = Number(host);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) {
+      return null;
+    }
+    return [24, 16, 8, 0].map((shift) => String((value >>> shift) & 0xff)).join('.');
+  }
+  const parts = host.split('.');
+  if (parts.length < 1 || parts.length > 4) {
+    return null;
+  }
+  const numbers: number[] = [];
+  for (const [index, part] of parts.entries()) {
+    const isLast = index === parts.length - 1;
+    let parsed: number;
+    if (/^0[xX][0-9a-fA-F]+$/.test(part)) {
+      parsed = Number.parseInt(part.slice(2), 16);
+    } else if (/^0[0-7]+$/.test(part)) {
+      parsed = Number.parseInt(part.slice(1), 8);
+    } else if (/^\d+$/.test(part)) {
+      parsed = Number(part);
+    } else {
+      return null;
+    }
+    const limit = isLast ? 256 ** (5 - parts.length) : 256;
+    if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed >= limit) {
+      return null;
+    }
+    numbers.push(parsed);
+  }
+  const value = numbers.reduce((total, part, index) => total + part * 256 ** (3 - index), 0);
+  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) {
+    return null;
+  }
+  return [24, 16, 8, 0].map((shift) => String((value >>> shift) & 0xff)).join('.');
+}
+
 function isPrivateIpv4(host: string): boolean {
   const parts = host.split('.');
   if (parts.length !== 4) {
@@ -85,12 +127,16 @@ export function normalizeScanUrl(raw: string): string | null {
  */
 export function isPublicHttpUrl(normalizedUrl: string): boolean {
   const parsed = new URL(normalizedUrl);
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const host = parsed.hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
   if (host === 'localhost' || INTERNAL_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
     return false;
   }
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
-    return !isPrivateIpv4(host);
+  const ipv4 = expandIpv4(host);
+  if (ipv4 !== null) {
+    return !isPrivateIpv4(ipv4);
   }
   return !isPrivateIpv6(host);
 }

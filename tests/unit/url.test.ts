@@ -19,14 +19,18 @@ describe('normalizeScanUrl', () => {
 });
 
 describe('isPublicHttpUrl', () => {
-  it.each(['https://example.com/', 'http://8.8.8.8/', 'https://sub.example.org/path'])(
-    'allows %s',
-    (value) => {
-      const normalized = normalizeScanUrl(value);
-      expect(normalized).not.toBeNull();
-      expect(isPublicHttpUrl(normalized ?? '')).toBe(true);
-    },
-  );
+  it.each([
+    'https://example.com/',
+    'http://8.8.8.8/',
+    'https://sub.example.org/path',
+    'http://172.15.255.255/',
+    'http://172.32.0.1/',
+    'http://11.0.0.1/',
+  ])('allows %s', (value) => {
+    const normalized = normalizeScanUrl(value);
+    expect(normalized).not.toBeNull();
+    expect(isPublicHttpUrl(normalized ?? '')).toBe(true);
+  });
 
   it.each([
     'http://localhost/',
@@ -41,6 +45,13 @@ describe('isPublicHttpUrl', () => {
     'http://[::1]/',
     'http://[fd00::1]/',
     'http://[::ffff:127.0.0.1]/',
+    'http://LOCALHOST./',
+    'http://2130706433/',
+    'http://0177.0.0.1/',
+    'http://0x7f.1/',
+    'http://127.1/',
+    'http://[::]/',
+    'http://[fe80::1]/',
   ])('rejects internal target %s', (value) => {
     const normalized = normalizeScanUrl(value);
     expect(normalized).not.toBeNull();
