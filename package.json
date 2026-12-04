@@ -17,6 +17,7 @@
     "test:e2e": "playwright test",
     "test:coverage": "vitest run --coverage",
     "test:redis": "vitest run --config vitest.redis.config.mts",
+    "smoke:live": "node scripts/smoke-live.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

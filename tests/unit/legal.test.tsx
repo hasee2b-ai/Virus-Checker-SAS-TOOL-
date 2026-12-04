@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LegalPage } from '@/components/legal-page';
-import { privacy } from '@/content/privacy';
+import { buildPrivacy, privacy } from '@/content/privacy';
 import { site } from '@/content/site';
 import { terms } from '@/content/terms';
 
@@ -74,14 +74,29 @@ describe('legal pages', () => {
     expect(container).toHaveTextContent(
       'VirusTotal’s and Upstash’s own terms and privacy notices are on their websites.',
     );
-    expect(container).toHaveTextContent(
-      'when Redis is configured, in a Redis database hosted by Upstash',
-    );
+    expect(container).toHaveTextContent('on our server and in a Redis database hosted by Upstash');
     expect(container).toHaveTextContent('Cache keys are hashed.');
-    expect(container).toHaveTextContent('kept only while that serverless instance stays warm');
-    expect(container).toHaveTextContent('as a keyed hash (never the raw address)');
+    expect(container).toHaveTextContent('held in Redis as a keyed hash (never the raw address)');
     expect(container).toHaveTextContent('Our hosting provider (Vercel) may also log requests');
     expect(container).toHaveTextContent('Our own application error logs contain only');
+  });
+
+  it('omits Upstash and describes memory-only behavior without Redis', () => {
+    const content = buildPrivacy({ redisConfigured: false });
+    const { container } = render(
+      <LegalPage
+        title={content.title}
+        lastUpdated={content.lastUpdated}
+        sections={content.sections}
+      />,
+    );
+    expect(container).not.toHaveTextContent('Upstash');
+    expect(container).toHaveTextContent('on our server only.');
+    expect(container).toHaveTextContent(
+      'held in server memory while the serverless instance stays warm',
+    );
+    const links = [...container.querySelectorAll('main a[href^="https://"]')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['https://www.virustotal.com']);
   });
 
   it('shows the Contact section only when an email is provided', () => {

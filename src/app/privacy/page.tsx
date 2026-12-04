@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { LegalPage } from '@/components/legal-page';
-import { privacy } from '@/content/privacy';
+import { buildPrivacy } from '@/content/privacy';
+import { isRedisConfigured } from '@/server/config/env';
 import { site } from '@/content/site';
 import { pageMetadata } from '@/lib/metadata';
 
@@ -14,11 +15,12 @@ export function generateMetadata(): Metadata {
 }
 
 export default function PrivacyPage(): React.JSX.Element {
+  const content = buildPrivacy({ redisConfigured: isRedisConfigured() });
   return (
     <LegalPage
-      title={privacy.title}
-      lastUpdated={privacy.lastUpdated}
-      sections={privacy.sections}
+      title={content.title}
+      lastUpdated={content.lastUpdated}
+      sections={content.sections}
       contactEmail={site.contactEmail}
     />
   );

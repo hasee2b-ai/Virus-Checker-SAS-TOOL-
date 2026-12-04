@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Home from '@/app/page';
-import { faqItems } from '@/content/faq';
+import { buildFaq, faqItems } from '@/content/faq';
 import { site } from '@/content/site';
 import { faqPageSchema, webApplicationSchema } from '@/lib/structured-data';
 
@@ -39,6 +39,30 @@ describe('structured data', () => {
     }
   });
 
+  it.each([true, false])(
+    'FAQPage JSON-LD matches the visible FAQ (redis=%s)',
+    (redisConfigured) => {
+      vi.stubEnv('UPSTASH_REDIS_REST_URL', redisConfigured ? 'https://redis.invalid' : '');
+      vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', redisConfigured ? 'test-token' : '');
+      vi.stubEnv('KV_REST_API_URL', '');
+      vi.stubEnv('KV_REST_API_TOKEN', '');
+      const expected = buildFaq({ redisConfigured });
+      const { container } = render(<Home />);
+      const scripts = [...container.querySelectorAll('script[type="application/ld+json"]')];
+      const schema = JSON.parse(scripts[1]?.textContent ?? '{}');
+      expect(schema.mainEntity).toEqual(
+        expected.map((item) => ({
+          '@type': 'Question',
+          name: item.question,
+          acceptedAnswer: { '@type': 'Answer', text: item.answer },
+        })),
+      );
+      for (const item of expected) {
+        expect(container).toHaveTextContent(item.question);
+      }
+    },
+  );
+
   it('escapes < characters in generated JSON', () => {
     const value = { name: 'a < b' };
     const escaped = JSON.stringify(value).replace(/</g, '\\u003c');
@@ -49,7 +73,9 @@ describe('structured data', () => {
   it('describes the site without invented fields', () => {
     expect(webApplicationSchema('https://x').description).toBe(site.description);
     expect(
-      faqPageSchema().mainEntity.every((item) => typeof item.acceptedAnswer.text === 'string'),
+      faqPageSchema(faqItems).mainEntity.every(
+        (item) => typeof item.acceptedAnswer.text === 'string',
+      ),
     ).toBe(true);
   });
 });

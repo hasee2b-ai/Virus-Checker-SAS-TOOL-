@@ -20,6 +20,7 @@ const eslintConfig = defineConfig([
     'postcss.config.mjs',
     'vitest.config.mts',
     'vitest.redis.config.mts',
+    'scripts/**/*.mjs',
     'tests/e2e/capture.mjs',
     'tests/e2e/first-load.mjs',
     'tests/e2e/file-visual.mjs',

@@ -1,4 +1,4 @@
-import { faqItems } from '@/content/faq';
+import type { FaqItem } from '@/content/faq';
 import { site } from '@/content/site';
 
 export function webApplicationSchema(origin: string) {
@@ -14,11 +14,11 @@ export function webApplicationSchema(origin: string) {
   };
 }
 
-export function faqPageSchema() {
+export function faqPageSchema(items: readonly FaqItem[]) {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: faqItems.map((item) => ({
+    mainEntity: items.map((item) => ({
       '@type': 'Question',
       name: item.question,
       acceptedAnswer: { '@type': 'Answer', text: item.answer },
