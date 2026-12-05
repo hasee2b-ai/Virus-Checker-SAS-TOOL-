@@ -26,6 +26,8 @@ export default defineConfig({
       exclude: [
         'src/**/*.d.ts', // type-only declarations, no runtime statements
         'src/types/**', // shared type contracts only, no executable code
+        // Vendored React Bits canvas wordmark; covered in a real browser by tests/e2e/footer.spec.ts.
+        'src/components/tech-text.tsx',
       ],
       thresholds: {
         statements: 91,

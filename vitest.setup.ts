@@ -47,3 +47,15 @@ if (typeof AbortSignal.timeout !== 'function') {
     },
   });
 }
+
+/**
+ * jsdom logs a "not implemented" error for canvas contexts. The footer wordmark
+ * falls back to its accessible label when a 2D context is unavailable, so tests
+ * can return null instead of triggering that noise.
+ */
+if (typeof HTMLCanvasElement !== 'undefined') {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    configurable: true,
+    value: () => null,
+  });
+}

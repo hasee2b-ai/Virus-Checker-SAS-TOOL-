@@ -16,7 +16,6 @@ export interface SiteContent {
   readonly navLinks: readonly NavLink[];
   readonly backToHome: string;
   readonly scanNote: string;
-  readonly attribution: { readonly label: string; readonly href: string };
   readonly notAffiliated: string;
   readonly copyright: (year: number) => string;
   readonly contactEmail: string | null;
@@ -41,7 +40,6 @@ export const site: SiteContent = {
   backToHome: 'Back to home',
   scanNote:
     'Looking up a hash or checking a file sends only its fingerprint to VirusTotal. Uploaded files and submitted URLs are shared with VirusTotal and its security partners.',
-  attribution: { label: 'Powered by VirusTotal', href: 'https://www.virustotal.com' },
   notAffiliated: 'Not affiliated with VirusTotal.',
   copyright: (year) => `© ${String(year)} Clearscan`,
   contactEmail: null,

@@ -31,13 +31,26 @@ describe('static page', () => {
     expect(list?.children).toHaveLength(howItWorksSteps.length);
   });
 
-  it('renders the VirusTotal attribution with privacy and terms links', () => {
+  it('renders only the privacy and terms links in the footer', () => {
     const { container } = render(<Home />);
-    const link = screen.getByRole('link', { name: site.attribution.label });
-    expect(link).toHaveAttribute('href', site.attribution.href);
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(container.querySelector('footer a[href="/privacy"]')).not.toBeNull();
-    expect(container.querySelector('footer a[href="/terms"]')).not.toBeNull();
+    expect(screen.queryByRole('link', { name: 'Powered by VirusTotal' })).toBeNull();
+    expect([...container.querySelectorAll('footer a')].map((link) => link.textContent)).toEqual([
+      'Privacy',
+      'Terms',
+    ]);
+  });
+
+  it('closes with the animated, oversized footer wordmark', () => {
+    render(<Home />);
+    const mark = screen.getByRole('img', { name: site.name.toUpperCase() });
+    expect(mark.parentElement).toHaveClass('h-[var(--footer-mark-height)]');
+    expect(screen.getByRole('navigation', { name: 'Footer' })).toBeInTheDocument();
+  });
+
+  it('keeps the legal notice and copyright above the wordmark', () => {
+    render(<Home />);
+    expect(screen.getByText(site.notAffiliated)).toBeInTheDocument();
+    expect(screen.getByText(site.copyright(new Date().getFullYear()))).toBeInTheDocument();
   });
 
   it('links to the privacy and terms pages from the footer', () => {

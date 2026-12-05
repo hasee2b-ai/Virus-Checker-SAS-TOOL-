@@ -16,6 +16,7 @@
   --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
 
   --text-display: clamp(2rem, 4.6vw, 3.5rem);
+  --footer-mark-height: clamp(6.5rem, 22vw, 28rem);
   --text-h2: 1.625rem;
   --text-body: 1rem;
   --text-small: 0.8125rem;
