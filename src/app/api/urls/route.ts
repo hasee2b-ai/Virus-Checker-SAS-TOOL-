@@ -9,7 +9,11 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request): Promise<Response> {
   try {
     const infrastructure = getConfiguredServerInfrastructure();
-    const limited = await limitRequest(infrastructure.ipLimiters.submit, request);
+    const limited = await limitRequest(
+      infrastructure.ipLimiters.submit,
+      request,
+      infrastructure.trustProxy,
+    );
     if (limited) {
       return limited;
     }

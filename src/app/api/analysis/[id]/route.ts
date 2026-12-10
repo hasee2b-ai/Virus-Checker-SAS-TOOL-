@@ -12,7 +12,11 @@ interface RouteContext {
 export async function GET(request: Request, context: RouteContext): Promise<Response> {
   try {
     const infrastructure = getConfiguredServerInfrastructure();
-    const limited = await limitRequest(infrastructure.ipLimiters.poll, request);
+    const limited = await limitRequest(
+      infrastructure.ipLimiters.poll,
+      request,
+      infrastructure.trustProxy,
+    );
     if (limited) {
       return limited;
     }

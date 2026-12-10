@@ -10,7 +10,11 @@ export const maxDuration = 60;
 export async function POST(request: Request): Promise<Response> {
   try {
     const infrastructure = getConfiguredServerInfrastructure();
-    const limited = await limitRequest(infrastructure.ipLimiters.upload, request);
+    const limited = await limitRequest(
+      infrastructure.ipLimiters.upload,
+      request,
+      infrastructure.trustProxy,
+    );
     if (limited) {
       return limited;
     }

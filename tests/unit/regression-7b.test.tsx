@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { getClientIp } from '@/lib/client-ip';
+import { getClientIp } from '@/server/client-ip';
 import { InMemoryCacheStore } from '@/server/cache/in-memory-cache-store';
 import { CircuitBreaker } from '@/server/redis/circuit-breaker';
 import { RedisError } from '@/server/redis/redis-client';
@@ -10,12 +10,10 @@ import { logApiFailure } from '@/server/logging';
 import type { ScanResult } from '@/types';
 
 describe('client IP selection', () => {
-  it('prefers the first forwarded address, then x-real-ip, then the shared key', () => {
-    expect(getClientIp(new Headers({ 'x-forwarded-for': '203.0.113.7, 10.0.0.1' }))).toBe(
-      '203.0.113.7',
-    );
-    expect(getClientIp(new Headers({ 'x-real-ip': '198.51.100.4' }))).toBe('198.51.100.4');
-    expect(getClientIp(new Headers())).toBe('ip:unknown');
+  it('requires explicit trust before using a forwarded address', () => {
+    const headers = new Headers({ 'x-forwarded-for': '203.0.113.7' });
+    expect(getClientIp(headers, false)).toBeNull();
+    expect(getClientIp(headers, true)).toBe('203.0.113.7');
   });
 });
 

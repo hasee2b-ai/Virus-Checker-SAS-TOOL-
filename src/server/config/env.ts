@@ -17,6 +17,7 @@ export interface ServerEnv {
   readonly UPSTASH_REDIS_REST_TOKEN?: string;
   readonly KV_REST_API_URL?: string;
   readonly KV_REST_API_TOKEN?: string;
+  readonly TRUST_PROXY: boolean;
 }
 
 export interface RedisEnv {
@@ -25,6 +26,14 @@ export interface RedisEnv {
 }
 
 type EnvLike = Record<string, string | undefined>;
+
+/** An unset value is safe; invalid optional values fail without echoing input. */
+export function parseTrustProxy(env: EnvLike = process.env): boolean {
+  const value = env.TRUST_PROXY;
+  if (value === undefined || value === 'false') return false;
+  if (value === 'true') return true;
+  throw new Error('TRUST_PROXY must be exactly "true" or "false".');
+}
 
 function firstNonEmpty(...values: readonly (string | undefined)[]): string | undefined {
   return values.find((value) => value !== undefined && value.trim() !== '')?.trim();
@@ -39,6 +48,7 @@ export function getServerEnv(): ServerEnv {
     throw new Error('Server configuration cannot be read from the browser.');
   }
 
+  const trustProxy = parseTrustProxy();
   const parsed = serverEnvSchema.safeParse({
     VT_API_KEY: process.env.VT_API_KEY,
     SITE_URL: process.env.SITE_URL,
@@ -50,7 +60,7 @@ export function getServerEnv(): ServerEnv {
   if (!parsed.success) {
     throw new Error('Server configuration is incomplete: VT_API_KEY is missing.');
   }
-  return Object.freeze(parsed.data);
+  return Object.freeze({ ...parsed.data, TRUST_PROXY: trustProxy });
 }
 
 /** Non-throwing check used at startup; does not reveal the key. */

@@ -4,10 +4,12 @@ import {
   getServerEnv,
   isRedisConfigured,
   isServerConfigured,
+  parseTrustProxy,
   resolveRedisEnv,
 } from '@/server/config/env';
 
 const originalKey = process.env.VT_API_KEY;
+const originalTrustProxy = process.env.TRUST_PROXY;
 const SECRET = 'test-key-value-that-must-never-leak';
 const REDIS_NAMES = [
   'UPSTASH_REDIS_REST_URL',
@@ -30,6 +32,11 @@ afterEach(() => {
   } else {
     process.env.VT_API_KEY = originalKey;
   }
+  if (originalTrustProxy === undefined) {
+    delete process.env.TRUST_PROXY;
+  } else {
+    process.env.TRUST_PROXY = originalTrustProxy;
+  }
   clearRedis();
   for (const name of REDIS_NAMES) {
     const value = originalRedis[name];
@@ -40,6 +47,24 @@ afterEach(() => {
 });
 
 describe('server env', () => {
+  it('defaults proxy trust to false and accepts only exact booleans', () => {
+    expect(parseTrustProxy({})).toBe(false);
+    expect(parseTrustProxy({ TRUST_PROXY: 'false' })).toBe(false);
+    expect(parseTrustProxy({ TRUST_PROXY: 'true' })).toBe(true);
+    for (const value of ['1', 'yes', 'TRUE', '']) {
+      expect(() => parseTrustProxy({ TRUST_PROXY: value })).toThrow(
+        'TRUST_PROXY must be exactly "true" or "false".',
+      );
+    }
+  });
+
+  it('returns typed proxy trust with the server configuration', () => {
+    process.env.VT_API_KEY = SECRET;
+    process.env.TRUST_PROXY = 'true';
+    expect(getServerEnv().TRUST_PROXY).toBe(true);
+    process.env.TRUST_PROXY = 'false';
+    expect(getServerEnv().TRUST_PROXY).toBe(false);
+  });
   it('reads a configured key without exposing it in errors', () => {
     process.env.VT_API_KEY = SECRET;
     expect(isServerConfigured()).toBe(true);

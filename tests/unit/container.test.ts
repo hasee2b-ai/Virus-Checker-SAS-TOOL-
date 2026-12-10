@@ -17,6 +17,16 @@ afterEach(() => {
 });
 
 describe('createServerInfrastructure', () => {
+  it('wires the explicit proxy trust decision once for every route', () => {
+    const base = { apiKey: 'test-only-key', now: () => 0 };
+    expect(createServerInfrastructure({ ...base, env: {} }).trustProxy).toBe(false);
+    expect(createServerInfrastructure({ ...base, env: { TRUST_PROXY: 'true' } }).trustProxy).toBe(
+      true,
+    );
+    expect(() => createServerInfrastructure({ ...base, env: { TRUST_PROXY: 'yes' } })).toThrow(
+      'TRUST_PROXY must be exactly "true" or "false".',
+    );
+  });
   it('validates the ambient key instead of passing a blank value upstream', () => {
     process.env.VT_API_KEY = '   ';
     expect(() => createServerInfrastructure({ now: () => 0 })).toThrow('VT_API_KEY is missing');

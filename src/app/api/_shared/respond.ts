@@ -1,4 +1,5 @@
-import { getClientIp } from '@/lib/client-ip';
+import { getClientIp } from '@/server/client-ip';
+import { createHash } from 'node:crypto';
 import type { IpLimiters } from '@/server/container';
 import {
   AuthenticationError,
@@ -91,8 +92,15 @@ export function toErrorResponse(error: unknown, route: string): Response {
 }
 
 /** Returns a 429 response when the visitor is over budget, otherwise null. */
-export async function limitRequest(limiter: Limiter, request: Request): Promise<Response | null> {
-  const decision = await limiter.consume(`ip:${getClientIp(request.headers)}`);
+export async function limitRequest(
+  limiter: Limiter,
+  request: Request,
+  trustProxy: boolean,
+): Promise<Response | null> {
+  const ip = getClientIp(request.headers, trustProxy);
+  const identity =
+    ip === null ? 'ip:anonymous' : `ip:${createHash('sha256').update(ip).digest('hex')}`;
+  const decision = await limiter.consume(identity);
   if (decision.allowed) {
     return null;
   }

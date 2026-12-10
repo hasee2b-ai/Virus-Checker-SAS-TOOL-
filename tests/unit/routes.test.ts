@@ -88,6 +88,7 @@ beforeEach(() => {
     .mockResolvedValue({ kind: 'pending', status: 'queued', pollAfterSeconds: 15 });
   mockedInfra.mockReset();
   mockedInfra.mockReturnValue({
+    trustProxy: true,
     scanService: { lookupByHash, submitUrl, getAnalysis },
     ipLimiters: { lookup: limiter(10), submit: limiter(10), poll: limiter(10) },
   } as unknown as ServerInfrastructure);

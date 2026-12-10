@@ -22,7 +22,11 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
     }
 
     const infrastructure = getConfiguredServerInfrastructure();
-    const limited = await limitRequest(infrastructure.ipLimiters.lookup, request);
+    const limited = await limitRequest(
+      infrastructure.ipLimiters.lookup,
+      request,
+      infrastructure.trustProxy,
+    );
     if (limited) {
       return limited;
     }

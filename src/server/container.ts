@@ -28,7 +28,7 @@ import { QuotaGuardedScanProvider } from './clients/quota-guarded-scan-provider'
 import type { FetchLike } from './clients/virus-total-client';
 import { VirusTotalClient } from './clients/virus-total-client';
 import type { ScanProvider } from './clients/scan-provider';
-import { getServerEnv, isServerConfigured, resolveRedisEnv } from './config/env';
+import { getServerEnv, isServerConfigured, parseTrustProxy, resolveRedisEnv } from './config/env';
 import type { RateLimiter } from './rate-limit/rate-limiter';
 import { InMemoryRateLimiter } from './rate-limit/in-memory-rate-limiter';
 import { CircuitBreaker } from './redis/circuit-breaker';
@@ -52,6 +52,7 @@ export interface IpLimiters {
 }
 
 export interface ServerInfrastructure {
+  readonly trustProxy: boolean;
   readonly cache: CacheStore;
   readonly cooldown: CooldownStore;
   readonly outboundMinuteLimiter: RateLimiter;
@@ -101,6 +102,7 @@ export function createServerInfrastructure(
   overrides: InfrastructureOverrides = {},
 ): ServerInfrastructure {
   const env = overrides.env ?? process.env;
+  const trustProxy = parseTrustProxy(env);
   const now = overrides.now ?? (() => Date.now());
   const log =
     overrides.logger ??
@@ -268,6 +270,7 @@ export function createServerInfrastructure(
   });
 
   return Object.freeze({
+    trustProxy,
     cache,
     cooldown,
     outboundMinuteLimiter,
