@@ -17,6 +17,7 @@ const BUSY_KINDS = new Set([
   'submitting',
   'hashing',
   'checking',
+  'checking_hash',
   'confirm_upload',
   'uploading',
   'scanning',
@@ -24,7 +25,8 @@ const BUSY_KINDS = new Set([
 
 export function ScanPanel(): React.JSX.Element {
   const { state, submit, lookupHash, scanFile, confirmUpload, rejectFile, cancel } = useScan();
-  const disabled = BUSY_KINDS.has(state.kind);
+  const disabled =
+    BUSY_KINDS.has(state.kind) || (state.kind === 'busy' && state.retryAfterSeconds > 0);
   const errorMessage =
     state.kind === 'error' && state.error.kind === 'invalid_input'
       ? scanCopy.errors.invalid_input

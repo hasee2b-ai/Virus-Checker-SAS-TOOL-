@@ -67,9 +67,10 @@ export function isFileDetails(value: unknown): value is FileDetails {
     typeof value.name === 'string' &&
     isNonNegativeInteger(value.size) &&
     typeof value.mimeType === 'string' &&
-    typeof value.sha256 === 'string' &&
-    isNullableString(value.sha1) &&
-    isNullableString(value.md5)
+    isSha256Value(value.sha256) &&
+    (value.sha1 === null ||
+      (typeof value.sha1 === 'string' && /^[a-f0-9]{40}$/.test(value.sha1))) &&
+    (value.md5 === null || (typeof value.md5 === 'string' && /^[a-f0-9]{32}$/.test(value.md5)))
   );
 }
 
@@ -88,11 +89,16 @@ export function isScanResult(value: unknown): value is ScanResult {
     typeof value.analysisId === 'string' &&
     isVerdict(value.verdict) &&
     isNonNegativeInteger(value.detections) &&
+    isNonNegativeInteger(value.suspiciousCount) &&
     isNonNegativeInteger(value.totalEngines) &&
     Array.isArray(value.engines) &&
     value.engines.every(isEngineResult) &&
     (isFileDetails(value.details) || isUrlDetails(value.details)) &&
-    (value.permalink === null || typeof value.permalink === 'string')
+    (value.permalink === null ||
+      (typeof value.permalink === 'string' &&
+        /^https:\/\/www\.virustotal\.com\/gui\/(file|url)\/[a-f0-9]{64}\/detection$/.test(
+          value.permalink,
+        )))
   );
 }
 

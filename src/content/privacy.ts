@@ -68,7 +68,7 @@ export function buildPrivacy({ redisConfigured }: ContentFlags) {
         id: 'retention',
         heading: 'How long results are kept',
         paragraphs: [
-          `${retention} A cached record can include the URL or file name you submitted, the file's fingerprints and VirusTotal's report. Cache keys are hashed. Temporary working records (which analysis belongs to which submitted URL or file) are kept for the same maximum. We do not keep your files.`,
+          `${retention} A cached record can include the URL or file name you submitted, the file's fingerprints and VirusTotal's report. Cache keys are hashed. Cached values remain readable to the storage operator. Expired memory entries are removed lazily when accessed or evicted, and may remain in a warm process until then. Temporary working records (which analysis belongs to which submitted URL or file) are kept for the same maximum. We do not keep your files.`,
         ],
       },
       {

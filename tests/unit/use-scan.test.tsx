@@ -36,6 +36,26 @@ beforeEach(() => {
   });
 });
 
+describe('useScan — recovery controls', () => {
+  it('shows a rejected file and returns to idle when reset', async () => {
+    const { client, submitMock, uploadMock } = fakeClient();
+    const hook = renderHook(() => useScan({ client }));
+    await act(async () => {
+      hook.result.current.rejectFile('multiple');
+    });
+    expect(hook.result.current.state).toMatchObject({
+      kind: 'error',
+      error: { kind: 'multiple' },
+    });
+    await act(async () => {
+      hook.result.current.reset();
+    });
+    expect(hook.result.current.state.kind).toBe('idle');
+    expect(submitMock).not.toHaveBeenCalled();
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+});
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -76,7 +96,7 @@ interface FakeClient {
 
 function fakeClient(
   options: {
-    readonly submit?: SubmitOutcome;
+    readonly submit?: SubmitOutcome | Promise<SubmitOutcome>;
     readonly lookup?: LookupOutcome;
     readonly upload?: UploadOutcome;
     readonly poll?: () => Promise<AnalysisOutcome>;
@@ -238,6 +258,45 @@ describe('useScan Ã¢â‚¬â€ URLs', () => {
     await submitUrl(hook);
     await advanceSeconds(4);
     expect(hook.result.current.state).toMatchObject({ kind: 'error', error: { kind: 'timeout' } });
+  });
+
+  it('aborts a stalled submission and ignores its late result', async () => {
+    let complete: (outcome: SubmitOutcome) => void = () => undefined;
+    const stalled = new Promise<SubmitOutcome>((resolve) => {
+      complete = resolve;
+    });
+    const { client, submitMock } = fakeClient({ submit: stalled });
+    const hook = renderHook(() => useScan({ client, maxWaitSeconds: 2 }));
+    await submitUrl(hook);
+    const signal = submitMock.mock.calls[0]?.[1];
+    await advanceSeconds(3);
+    expect(signal?.aborted).toBe(true);
+    expect(hook.result.current.state).toMatchObject({ kind: 'error', error: { kind: 'timeout' } });
+    await act(async () => {
+      complete(queued(1));
+      await Promise.resolve();
+    });
+    expect(hook.result.current.state.kind).toBe('error');
+  });
+
+  it('ends polling when the next eligible check exceeds the deadline', async () => {
+    const { client, getMock, submitMock } = fakeClient({
+      submit: queued(1),
+      poll: async () => ({
+        kind: 'failure',
+        failure: { kind: 'busy', retryAfterSeconds: 3600, message: 'busy' },
+      }),
+    });
+    const hook = renderHook(() => useScan({ client, maxWaitSeconds: 3 }));
+    await submitUrl(hook);
+    await advanceSeconds(1);
+    expect(hook.result.current.state).toMatchObject({ kind: 'error', error: { kind: 'timeout' } });
+    expect(
+      hook.result.current.state.kind === 'error' && hook.result.current.state.error.message,
+    ).toContain('next check is available after');
+    await advanceSeconds(3600);
+    expect(getMock).toHaveBeenCalledTimes(1);
+    expect(submitMock).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a double submit while submitting', async () => {

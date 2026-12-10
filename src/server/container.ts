@@ -1,3 +1,10 @@
+import { redisCoalescer } from './redis/redis-coalescer';
+import {
+  MemoryOutboundBudget,
+  RedisOutboundBudget,
+  unavailableBudget,
+  type OutboundBudget,
+} from './rate-limit/outbound-budget';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { createCoalescer } from '@/lib/coalesce';
@@ -103,6 +110,11 @@ export function createServerInfrastructure(
   const redis = resolveRedisEnv(env);
   const tier = redisEnvironment(env.VERCEL_ENV);
 
+  let budget: OutboundBudget =
+    env.NODE_ENV === 'production' || env.VERCEL_ENV === 'production'
+      ? unavailableBudget
+      : new MemoryOutboundBudget(now);
+  let coalescer = createCoalescer();
   let cache: CacheStore;
   let outboundMinuteLimiter: RateLimiter | undefined = overrides.minuteLimiter;
   let outboundDayLimiter: RateLimiter | undefined = overrides.dayLimiter;
@@ -115,6 +127,13 @@ export function createServerInfrastructure(
       token: redis.token,
       fetch: overrides.redisFetch ?? fetch,
     });
+    coalescer = redisCoalescer(client);
+    budget = new RedisOutboundBudget(
+      client,
+      `cs:v2:budget:${createHash('sha256')
+        .update(overrides.apiKey ?? getServerEnv().VT_API_KEY)
+        .digest('hex')}`,
+    );
     const breaker = new CircuitBreaker({ now });
 
     cache =
@@ -156,20 +175,25 @@ export function createServerInfrastructure(
       makeLimiter('budget', VT_QUOTA.dayWindowMs, VT_QUOTA.requestsPerDay, 'sliding', true);
     ipLimiters = ipLimiters ?? {
       submit: makeLimiter(
-        'ip',
+        'ip-submit',
         RATE_LIMITS.submit.windowMs,
         RATE_LIMITS.submit.maxRequests,
         'fixed',
       ),
       lookup: makeLimiter(
-        'ip',
+        'ip-lookup',
         RATE_LIMITS.lookup.windowMs,
         RATE_LIMITS.lookup.maxRequests,
         'fixed',
       ),
-      poll: makeLimiter('ip', RATE_LIMITS.poll.windowMs, RATE_LIMITS.poll.maxRequests, 'fixed'),
+      poll: makeLimiter(
+        'ip-poll',
+        RATE_LIMITS.poll.windowMs,
+        RATE_LIMITS.poll.maxRequests,
+        'fixed',
+      ),
       upload: makeLimiter(
-        'ip',
+        'ip-upload',
         RATE_LIMITS.upload.windowMs,
         RATE_LIMITS.upload.maxRequests,
         'fixed',
@@ -232,15 +256,14 @@ export function createServerInfrastructure(
   });
   const scanProvider = new QuotaGuardedScanProvider({
     inner: client,
-    minuteLimiter: outboundMinuteLimiter,
-    dayLimiter: outboundDayLimiter,
+    budget,
     cooldown,
   });
   const scanService = new ScanService({
     provider: scanProvider,
     cache,
     clock,
-    coalescer: createCoalescer(),
+    coalescer,
     hashFn: async (bytes) => createHash('sha256').update(bytes).digest('hex'),
   });
 

@@ -35,6 +35,7 @@ export interface FetchInit {
 }
 
 export interface FetchResponse {
+  readonly headers?: { get(name: string): string | null };
   readonly ok: boolean;
   readonly status: number;
   json(): Promise<unknown>;
@@ -49,6 +50,12 @@ export interface VirusTotalClientOptions {
   readonly timeoutMs: number;
   readonly uploadTimeoutMs?: number;
   readonly hashFn: (value: string) => Promise<string>;
+}
+
+function digest(value: unknown, length: number): string | null {
+  return typeof value === 'string' && new RegExp(`^[a-fA-F0-9]{${String(length)}}$`).test(value)
+    ? value.toLowerCase()
+    : null;
 }
 
 function readRecord(value: unknown): Record<string, unknown> | undefined {
@@ -126,8 +133,8 @@ function readFileInfo(raw: unknown): FileDetails | undefined {
     size: isNonNegativeInteger(info?.size) ? info.size : 0,
     mimeType: 'unknown',
     sha256: sha256.toLowerCase(),
-    sha1: readString(info?.sha1) ?? null,
-    md5: readString(info?.md5) ?? null,
+    sha1: digest(info?.sha1, 40),
+    md5: digest(info?.md5, 32),
   };
 }
 
@@ -244,11 +251,19 @@ export class VirusTotalClient implements ScanProvider {
       throw new AuthenticationError(response.status);
     }
     if (response.status === 429) {
+      const hint = response.headers?.get('retry-after');
+      const seconds =
+        hint && /^\d+$/.test(hint)
+          ? Number(hint)
+          : hint
+            ? Math.ceil((Date.parse(hint) - Date.now()) / 1000)
+            : NaN;
+      const retry = Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
       const code = await this.readProviderErrorCode(response);
       if (code === 'QuotaExceededError') {
-        throw new QuotaExceededError();
+        throw new QuotaExceededError(retry);
       }
-      throw new RateLimitedError(undefined, response.status);
+      throw new RateLimitedError(retry, response.status);
     }
     throw new UpstreamError(response.status);
   }
@@ -265,9 +280,17 @@ export class VirusTotalClient implements ScanProvider {
     }
   }
 
-  private mapFileReport(raw: unknown, sha256: string): ScanResult {
+  private mapFileReport(raw: unknown, requestedHash: string): ScanResult {
     const data = requireRecord(readRecord(raw)?.data, 'data');
     const attributes = requireRecord(data.attributes, 'data.attributes');
+    const sha256 = digest(attributes.sha256, 64) ?? digest(data.id, 64);
+    if (!sha256) throw new MalformedResponseError('data.attributes.sha256');
+    if (
+      ![sha256, digest(attributes.sha1, 40), digest(attributes.md5, 32)].includes(
+        requestedHash.toLowerCase(),
+      )
+    )
+      throw new MalformedResponseError('data.hash');
     const stats = readStats(attributes['last_analysis_stats']);
     if (!stats) {
       throw new MalformedResponseError('data.attributes.last_analysis_stats');
@@ -288,8 +311,8 @@ export class VirusTotalClient implements ScanProvider {
       size,
       mimeType,
       sha256,
-      sha1: readString(attributes.sha1) ?? null,
-      md5: readString(attributes.md5) ?? null,
+      sha1: digest(attributes.sha1, 40),
+      md5: digest(attributes.md5, 32),
     };
 
     return {

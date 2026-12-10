@@ -7,7 +7,13 @@ const repo = process.cwd();
 const EXAMPLE_PATH = path.join(repo, '.env.example');
 const plantedDummy = 'dummy-secret-value-0123456789abcdef0123456789abcdef';
 
-const alwaysSkipped = new Set(['node_modules', '.git']);
+const alwaysSkipped = new Set([
+  'node_modules',
+  '.git',
+  'coverage',
+  'test-results',
+  'playwright-report',
+]);
 const generatedNames = new Set(['package-lock.json', 'tsconfig.tsbuildinfo']);
 
 function walk(directory: string, skipNext = true): string[] {

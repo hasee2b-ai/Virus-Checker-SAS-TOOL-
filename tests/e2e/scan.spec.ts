@@ -83,3 +83,29 @@ test('a submit 429 shows the busy countdown without auto-retrying', async ({ pag
   expect(submits).toBe(1);
   await expect(page.getByText('raw upstream text')).toHaveCount(0);
 });
+
+test('daily exhaustion shows a retry time and does not resubmit', async ({ page }) => {
+  let submits = 0;
+  await page.route('**/api/urls', (route) => {
+    submits += 1;
+    return route.fulfill({
+      status: 429,
+      contentType: 'application/json',
+      headers: { 'retry-after': '3600' },
+      body: JSON.stringify({
+        error: {
+          code: 'provider_quota_exceeded',
+          message: 'raw upstream text',
+          retryAfterSeconds: 3600,
+        },
+      }),
+    });
+  });
+  await page.goto('/');
+  await submit(page);
+  const status = page.locator('#scan [role="alert"]');
+  await expect(status).toContainText('shared daily scan allowance is exhausted');
+  await expect(status).toContainText('You can retry after');
+  await expect(page.getByText('raw upstream text')).toHaveCount(0);
+  expect(submits).toBe(1);
+});

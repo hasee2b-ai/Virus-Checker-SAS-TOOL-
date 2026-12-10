@@ -61,8 +61,9 @@ export class RateLimitedError extends ScanProviderError {
 }
 
 export class QuotaExceededError extends ScanProviderError {
-  constructor() {
-    super('quota_exceeded', 'The shared scan quota is exhausted. Please try again later.', {
+  constructor(retryAfterSeconds?: number) {
+    super('quota_exceeded', 'The shared daily scan quota is exhausted. Please try again later.', {
+      retryAfterSeconds,
       upstreamStatus: 429,
     });
     this.name = 'QuotaExceededError';

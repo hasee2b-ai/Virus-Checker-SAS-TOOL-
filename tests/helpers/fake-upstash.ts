@@ -125,7 +125,29 @@ export class FakeUpstash {
   private run(name: string, args: readonly string[]): unknown {
     const key = args[1] ?? '';
     switch (name) {
+      case 'EVAL': {
+        const script = args[1] ?? '';
+        const key = args[3] ?? '';
+        if (script.includes("redis.call('TIME')")) {
+          const day = Number(args[4]),
+            minute = Number(args[5]);
+          const entries = this.sorted(key).filter(([, t]) => t > this.now() - day);
+          const recent = entries.filter(([, t]) => t > this.now() - minute);
+          if (entries.length >= Number(args[6]))
+            return [2, Math.ceil(((entries[0]?.[1] ?? 0) + day - this.now()) / 1000)];
+          if (recent.length >= Number(args[7]))
+            return [1, Math.ceil(((recent[0]?.[1] ?? 0) + minute - this.now()) / 1000)];
+          this.sortedSets.set(key, new Map([...entries, [args[8] ?? '', this.now()]]));
+          return [0, 0];
+        }
+        if (this.run('GET', ['GET', key]) === args[4]) return this.run('DEL', ['DEL', key]);
+        return 0;
+      }
       case 'SET': {
+        this.expireString(key);
+        if (args.includes('NX') && this.strings.has(key)) return null;
+        if (args[3] === 'NX')
+          return this.run('SET', ['SET', key, args[2] ?? '', args[4] ?? '', args[5] ?? '']);
         const unit = (args[3] ?? '').toUpperCase();
         const amount = Number(args[4]);
         const expiresAtMs =

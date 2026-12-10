@@ -18,6 +18,7 @@ next-env.d.ts
 /tmp/
 /blob-report
 /playwright/.cache
+/*-output.log
 
 # misc
 *.tsbuildinfo

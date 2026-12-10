@@ -63,6 +63,19 @@ describe('two roots sharing Redis', () => {
     expect(stubB.calls).toHaveLength(0);
   });
 
+  it('admits only one of two instances competing for the last minute slot', async () => {
+    const { a, b, stubA, stubB } = pair({ ms: 0 });
+    await a.scanProvider.getFileReport(HASH_A);
+    await a.scanProvider.getFileReport(HASH_A);
+    const outcomes = await Promise.allSettled([
+      a.scanProvider.getFileReport(HASH_A),
+      b.scanProvider.getFileReport(HASH_B),
+    ]);
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(1);
+    expect(stubA.calls.length + stubB.calls.length).toBe(3);
+  });
+
   it('shares the upstream cooldown and recovers after the clock advances', async () => {
     const time = { ms: 0 };
     const { fake, stubB, b } = pair(time);
@@ -83,7 +96,7 @@ describe('two roots sharing Redis', () => {
     });
     expect(stubB.calls).toHaveLength(0);
     time.ms += 60_001;
-    await expect(b.scanProvider.getFileReport(HASH_B)).resolves.toMatchObject({
+    await expect(b.scanProvider.getFileReport(HASH_A)).resolves.toMatchObject({
       verdict: expect.any(String),
     });
     expect(stubB.calls).toHaveLength(1);
@@ -106,6 +119,41 @@ describe('two roots sharing Redis', () => {
       expect((await a.ipLimiters.submit.consume('203.0.113.7')).allowed).toBe(true);
     }
     expect((await b.ipLimiters.submit.consume('203.0.113.7')).allowed).toBe(false);
+  });
+
+  it('keeps lookup and upload counters separate while sharing each operation', async () => {
+    const { a, b } = pair({ ms: 0 });
+    const ip = '203.0.113.8';
+    expect((await a.ipLimiters.lookup.consume(ip)).allowed).toBe(true);
+    expect((await b.ipLimiters.lookup.consume(ip)).allowed).toBe(true);
+    expect((await b.ipLimiters.upload.consume(ip)).allowed).toBe(true);
+    expect((await a.ipLimiters.upload.consume(ip)).allowed).toBe(true);
+    expect((await b.ipLimiters.upload.consume(ip)).allowed).toBe(false);
+  });
+
+  it('reuses one pending URL submission across two instances', async () => {
+    const time = { ms: 0 };
+    const fake = new FakeUpstash({ now: () => time.ms, token: TOKEN });
+    const first = createFetchStub([jsonResponse(urlSubmitResponse)]);
+    const second = createFetchStub([jsonResponse(urlSubmitResponse)]);
+    const common = {
+      env: redisEnv(),
+      redisFetch: fake.fetch,
+      now: () => time.ms,
+      apiKey: 'test-only-key',
+      logger: () => undefined,
+    };
+    const a = createServerInfrastructure({ ...common, fetchFn: first.fetchFn });
+    const b = createServerInfrastructure({ ...common, fetchFn: second.fetchFn });
+    const [one, two] = await Promise.all([
+      a.scanService.submitUrl('HTTPS://EXAMPLE.COM/page#fragment'),
+      b.scanService.submitUrl('https://example.com/page'),
+    ]);
+    expect(one).toMatchObject({ kind: 'queued' });
+    expect(two).toMatchObject({ kind: 'queued' });
+    expect(first.calls.length + second.calls.length).toBe(1);
+    await b.scanService.submitUrl('https://example.com/page');
+    expect(first.calls.length + second.calls.length).toBe(1);
   });
 
   it('sends only hashed keys, with no env segment in budget and cooldown keys', async () => {
@@ -132,65 +180,16 @@ describe('two roots sharing Redis', () => {
 });
 
 describe('Redis failures', () => {
-  it('falls back for lookups, URL scans and uploads and logs exactly one open line', async () => {
-    const time = { ms: 0 };
-    const fake = new FakeUpstash({ now: () => time.ms, token: TOKEN });
-    const logs: string[] = [];
-    const vt = createFetchStub(Array.from({ length: 10 }, () => jsonResponse(fileReportFound)));
-    const root = createServerInfrastructure({
-      env: redisEnv(),
-      redisFetch: fake.fetch,
-      now: () => time.ms,
-      apiKey: 'test-only-key',
-      fetchFn: vt.fetchFn,
-      logger: (line) => logs.push(line),
+  it.each(['http500', 'timeout'] as const)('fails closed during %s', async (mode) => {
+    const { fake, a, stubA } = pair({ ms: 0 });
+    fake.mode = mode;
+    await expect(a.scanService.lookupByHash(HASH_A)).rejects.toMatchObject({
+      code: 'upstream_error',
     });
-    fake.mode = 'http500';
-    await expect(root.scanService.lookupByHash(HASH_A)).resolves.toMatchObject({ kind: 'found' });
-    await expect(root.scanService.lookupByHash('c'.repeat(64))).resolves.toMatchObject({
-      kind: 'found',
+    await expect(a.scanService.submitUrl('https://example.com')).rejects.toMatchObject({
+      code: 'upstream_error',
     });
-    await expect(root.scanService.lookupByHash('d'.repeat(64))).resolves.toMatchObject({
-      kind: 'found',
-    });
-    expect(logs).toEqual(['storage: redis', 'Redis circuit breaker opened (http).']);
-
-    fake.mode = 'none';
-    time.ms += 30_000;
-    await root.scanService.lookupByHash('e'.repeat(64));
-    expect(logs).toEqual([
-      'storage: redis',
-      'Redis circuit breaker opened (http).',
-      'Redis circuit breaker closed.',
-    ]);
-    expect(logs.join(' ')).not.toContain(TOKEN);
-    expect(logs.join(' ')).not.toContain(HOST);
-  });
-
-  it('also survives timeouts on scans and uploads', async () => {
-    const time = { ms: 0 };
-    const fake = new FakeUpstash({ now: () => time.ms, token: TOKEN });
-    const vt = createFetchStub([
-      jsonResponse(fileReportFound),
-      jsonResponse(urlSubmitResponse),
-      jsonResponse({ data: { id: 'analysis-upload', type: 'analysis' } }),
-    ]);
-    const root = createServerInfrastructure({
-      env: redisEnv(),
-      redisFetch: fake.fetch,
-      now: () => time.ms,
-      apiKey: 'test-only-key',
-      fetchFn: vt.fetchFn,
-      logger: () => undefined,
-    });
-    fake.mode = 'timeout';
-    await expect(root.scanService.lookupByHash(HASH_A)).resolves.toMatchObject({ kind: 'found' });
-    await expect(root.scanService.submitUrl('https://example.com/')).resolves.toMatchObject({
-      kind: 'queued',
-    });
-    await expect(
-      root.scanService.submitFile('s.txt', new Uint8Array([1, 2, 3])),
-    ).resolves.toMatchObject({ kind: 'queued' });
+    expect(stubA.calls).toHaveLength(0);
   });
 });
 

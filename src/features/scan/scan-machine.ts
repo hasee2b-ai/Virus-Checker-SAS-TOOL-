@@ -16,6 +16,7 @@ export type ScanErrorKind =
   | 'invalid_input'
   | 'busy'
   | 'unavailable'
+  | 'quota'
   | 'unknown'
   | 'timeout'
   | 'too_large'

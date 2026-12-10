@@ -1,15 +1,14 @@
 import 'server-only';
 import type { AnalysisState, ScanResult } from '@/types';
-import { VT_QUOTA, VT_UPSTREAM_COOLDOWN_SECONDS } from '@/lib/constants';
+import { VT_UPSTREAM_COOLDOWN_SECONDS } from '@/lib/constants';
 import { QuotaExceededError, RateLimitedError } from '@/server/errors';
 import type { CooldownStore } from '@/server/cooldown/cooldown-store';
-import type { RateLimiter } from '@/server/rate-limit/rate-limiter';
+import type { OutboundBudget } from '@/server/rate-limit/outbound-budget';
 import type { ScanProvider } from './scan-provider';
 
 export interface QuotaGuardOptions {
   readonly inner: ScanProvider;
-  readonly minuteLimiter: RateLimiter;
-  readonly dayLimiter: RateLimiter;
+  readonly budget: OutboundBudget;
   readonly cooldown: CooldownStore;
   readonly cooldownSeconds?: number;
 }
@@ -17,15 +16,13 @@ export interface QuotaGuardOptions {
 /** Decorates any ScanProvider with a global outbound budget and a cooldown. */
 export class QuotaGuardedScanProvider implements ScanProvider {
   private readonly inner: ScanProvider;
-  private readonly minuteLimiter: RateLimiter;
-  private readonly dayLimiter: RateLimiter;
+  private readonly budget: OutboundBudget;
   private readonly cooldown: CooldownStore;
   private readonly cooldownSeconds: number;
 
   constructor(options: QuotaGuardOptions) {
     this.inner = options.inner;
-    this.minuteLimiter = options.minuteLimiter;
-    this.dayLimiter = options.dayLimiter;
+    this.budget = options.budget;
     this.cooldown = options.cooldown;
     this.cooldownSeconds = options.cooldownSeconds ?? VT_UPSTREAM_COOLDOWN_SECONDS;
   }
@@ -56,7 +53,7 @@ export class QuotaGuardedScanProvider implements ScanProvider {
       return await work();
     } catch (error: unknown) {
       if (error instanceof RateLimitedError || error instanceof QuotaExceededError) {
-        const retryAfter = error instanceof RateLimitedError ? error.retryAfterSeconds : undefined;
+        const retryAfter = error.retryAfterSeconds;
         await this.cooldown.start(retryAfter ?? this.cooldownSeconds);
       }
       throw error;
@@ -71,13 +68,6 @@ export class QuotaGuardedScanProvider implements ScanProvider {
   }
 
   private async enforceBudget(): Promise<void> {
-    const day = await this.dayLimiter.consume(VT_QUOTA.keys.day);
-    if (!day.allowed) {
-      throw new RateLimitedError(day.retryAfterSeconds);
-    }
-    const minute = await this.minuteLimiter.consume(VT_QUOTA.keys.minute);
-    if (!minute.allowed) {
-      throw new RateLimitedError(minute.retryAfterSeconds);
-    }
+    await this.budget.reserve();
   }
 }

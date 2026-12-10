@@ -29,7 +29,11 @@ function liveText(state: ScanState): string {
       return scanCopy.scanning;
     case 'error':
       // invalid_input is shown by the form's aria-describedby error only.
-      return state.error.kind === 'invalid_input' ? '' : scanCopy.errors[state.error.kind];
+      return state.error.kind === 'invalid_input'
+        ? ''
+        : state.error.kind === 'timeout' || state.error.kind === 'quota'
+          ? state.error.message
+          : scanCopy.errors[state.error.kind];
     case 'too_large':
       return scanCopy.tooLarge(state.name);
     case 'busy':

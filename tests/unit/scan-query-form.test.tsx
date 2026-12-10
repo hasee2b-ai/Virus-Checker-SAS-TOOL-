@@ -51,7 +51,7 @@ describe('ScanQueryForm', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(INVALID);
     expect(document.getElementById('scan-query-error')).toHaveTextContent(INVALID);
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveAttribute('aria-describedby', 'scan-query-error');
+    expect(input).toHaveAttribute('aria-describedby', 'scan-query-sharing scan-query-error');
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
@@ -61,7 +61,7 @@ describe('ScanQueryForm', () => {
     expect(screen.getByRole('button', { name: 'Check' })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: 'URL or file hash' })).toHaveAttribute(
       'aria-describedby',
-      'scan-query-error',
+      'scan-query-sharing scan-query-error',
     );
     expect(document.getElementById('scan-query-error')).toHaveTextContent('Server is busy.');
   });

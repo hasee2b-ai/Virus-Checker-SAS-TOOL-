@@ -11,12 +11,6 @@ interface RouteContext {
 
 export async function GET(request: Request, context: RouteContext): Promise<Response> {
   try {
-    const infrastructure = getConfiguredServerInfrastructure();
-    const limited = await limitRequest(infrastructure.ipLimiters.lookup, request);
-    if (limited) {
-      return limited;
-    }
-
     let hash: string;
     try {
       hash = decodeURIComponent((await context.params).hash).trim();
@@ -25,6 +19,12 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
     }
     if (!isHashQuery(hash)) {
       return badRequest('Invalid file hash.');
+    }
+
+    const infrastructure = getConfiguredServerInfrastructure();
+    const limited = await limitRequest(infrastructure.ipLimiters.lookup, request);
+    if (limited) {
+      return limited;
     }
 
     const outcome = await infrastructure.scanService.lookupByHash(hash.toLowerCase());

@@ -34,14 +34,14 @@ describe('error message placement', () => {
       const live = container.querySelector('[aria-live]');
 
       if (placement === 'inline') {
-        expect(input).toHaveAttribute('aria-describedby', 'scan-query-error');
+        expect(input).toHaveAttribute('aria-describedby', 'scan-query-sharing scan-query-error');
         expect(document.getElementById('scan-query-error')).toHaveTextContent(message);
         expect(live?.textContent).toBe('');
         expect(container.querySelector('[role="alert"]')).toBe(
           document.getElementById('scan-query-error'),
         );
       } else {
-        expect(input).not.toHaveAttribute('aria-describedby');
+        expect(input).toHaveAttribute('aria-describedby', 'scan-query-sharing');
         expect(document.getElementById('scan-query-error')).toBeNull();
         expect(live).toHaveAttribute('role', 'alert');
         expect(live).toHaveTextContent(message);

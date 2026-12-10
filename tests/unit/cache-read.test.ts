@@ -11,7 +11,7 @@ const validResult: ScanResult = {
   totalEngines: 2,
   engines: [],
   details: { kind: 'url', url: 'https://example.com', finalUrl: null },
-  permalink: 'https://example.com/report',
+  permalink: null,
 };
 
 describe('readValidated', () => {

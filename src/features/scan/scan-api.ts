@@ -15,6 +15,7 @@ export type ApiFailure =
   | { readonly kind: 'invalid_input'; readonly message: string }
   | { readonly kind: 'busy'; readonly retryAfterSeconds: number; readonly message: string }
   | { readonly kind: 'unavailable'; readonly message: string }
+  | { readonly kind: 'quota'; readonly message: string }
   | { readonly kind: 'too_large'; readonly message: string }
   | { readonly kind: 'unknown'; readonly message: string };
 
@@ -69,6 +70,17 @@ function readRetryAfter(response: Response, body: unknown): number {
 }
 
 function failureFor(response: Response, body: unknown): ApiFailure {
+  if (
+    response.status === 429 &&
+    isApiErrorBody(body) &&
+    body.error.code === 'provider_quota_exceeded'
+  ) {
+    const retryAt = new Date(Date.now() + readRetryAfter(response, body) * 1000).toLocaleString();
+    return {
+      kind: 'quota',
+      message: `The shared daily scan allowance is exhausted. You can retry after ${retryAt}. Cached reports remain available.`,
+    };
+  }
   if (response.status === 429) {
     return {
       kind: 'busy',

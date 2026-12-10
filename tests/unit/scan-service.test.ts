@@ -33,7 +33,7 @@ const fileResult: ScanResult = {
     sha1: null,
     md5: null,
   },
-  permalink: 'https://www.virustotal.com/gui/file/report',
+  permalink: `https://www.virustotal.com/gui/file/${'a'.repeat(64)}/detection`,
 };
 const urlResult: ScanResult = {
   analysisId: ID,
@@ -43,7 +43,7 @@ const urlResult: ScanResult = {
   totalEngines: 1,
   engines: [],
   details: { kind: 'url', url: URL, finalUrl: null },
-  permalink: 'https://www.virustotal.com/gui/url/report',
+  permalink: `https://www.virustotal.com/gui/url/${'a'.repeat(64)}/detection`,
 };
 const queued: AnalysisState = { id: ID, status: 'queued', result: null };
 
@@ -87,6 +87,17 @@ describe('ScanService', () => {
     await expect(makeService(provider).lookupByHash(HASH)).resolves.toEqual({
       kind: 'found',
       result: fileResult,
+    });
+    expect(provider.getFileReport).not.toHaveBeenCalled();
+  });
+
+  it('keeps a zero-engine cached report distinct from no report found', async () => {
+    const zeroEngineReport = { ...fileResult, totalEngines: 0 };
+    await cache.set(cacheKeys.fileReport(HASH), zeroEngineReport, 3600);
+    const provider = makeProvider();
+    await expect(makeService(provider).lookupByHash(HASH)).resolves.toEqual({
+      kind: 'found',
+      result: zeroEngineReport,
     });
     expect(provider.getFileReport).not.toHaveBeenCalled();
   });
@@ -187,6 +198,42 @@ describe('ScanService', () => {
 
     await expect(service.submitUrl(URL)).resolves.toEqual({ kind: 'result', result: urlResult });
     expect(provider.submitUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses a pending normalized URL across concurrent and sequential requests', async () => {
+    const provider = makeProvider();
+    const service = makeService(provider);
+    const outcomes = await Promise.all([
+      service.submitUrl('HTTPS://EXAMPLE.COM/#one'),
+      service.submitUrl(URL),
+    ]);
+    expect(outcomes).toEqual([
+      { kind: 'queued', analysisId: ID, pollAfterSeconds: 15 },
+      { kind: 'queued', analysisId: ID, pollAfterSeconds: 15 },
+    ]);
+    await service.submitUrl(URL);
+    expect(provider.submitUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a URL submission after an upstream failure', async () => {
+    const submitUrl = vi.fn().mockRejectedValueOnce(new UpstreamError()).mockResolvedValue(queued);
+    const service = makeService(makeProvider({ submitUrl }));
+    await expect(service.submitUrl(URL)).rejects.toBeInstanceOf(UpstreamError);
+    await expect(service.submitUrl(URL)).resolves.toMatchObject({ kind: 'queued', analysisId: ID });
+    expect(submitUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one upstream poll across concurrent viewers', async () => {
+    const provider = makeProvider();
+    const service = makeService(provider);
+    await service.submitUrl(URL);
+    now = 16_000;
+    const outcomes = await Promise.all([service.getAnalysis(ID), service.getAnalysis(ID)]);
+    expect(outcomes).toEqual([
+      { kind: 'completed', result: urlResult },
+      { kind: 'completed', result: urlResult },
+    ]);
+    expect(provider.getAnalysis).toHaveBeenCalledTimes(1);
   });
 
   it('returns remaining poll seconds based on the injected clock', async () => {

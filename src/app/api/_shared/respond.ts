@@ -8,6 +8,7 @@ import {
   NotFoundError,
   QuotaExceededError,
   RateLimitedError,
+  ScanProviderError,
   ServerNotConfiguredError,
   UpstreamError,
 } from '@/server/errors';
@@ -58,11 +59,14 @@ export function toErrorResponse(error: unknown, route: string): Response {
   }
   if (error instanceof RateLimitedError || error instanceof QuotaExceededError) {
     const retryAfterSeconds = error.retryAfterSeconds ?? 60;
+    const daily = error instanceof QuotaExceededError;
     return noStoreJson(
       {
         error: {
-          code: 'rate_limited',
-          message: 'Too many requests. Please try again shortly.',
+          code: daily ? 'provider_quota_exceeded' : 'rate_limited',
+          message: daily
+            ? 'The shared daily scan allowance is exhausted.'
+            : 'Too many requests. Please try again shortly.',
           retryAfterSeconds,
         },
       },
@@ -74,6 +78,13 @@ export function toErrorResponse(error: unknown, route: string): Response {
     return noStoreJson(
       { error: { code: 'provider_error', message: 'The scan provider is unavailable.' } },
       502,
+    );
+  }
+  if (error instanceof ScanProviderError) {
+    return noStoreJson(
+      { error: { code: 'provider_unavailable', message: 'Scanning is temporarily unavailable.' } },
+      503,
+      { 'retry-after': String(error.retryAfterSeconds ?? 60) },
     );
   }
   return noStoreJson({ error: { code: 'internal_error', message: 'Something went wrong.' } }, 500);

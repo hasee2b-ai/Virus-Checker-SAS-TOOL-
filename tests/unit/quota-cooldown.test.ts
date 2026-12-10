@@ -3,7 +3,7 @@ import type { ScanResult } from '@/types';
 import { InMemoryCooldownStore } from '@/server/cooldown/in-memory-cooldown-store';
 import { QuotaGuardedScanProvider } from '@/server/clients/quota-guarded-scan-provider';
 import { QuotaExceededError, RateLimitedError } from '@/server/errors';
-import type { RateLimiter } from '@/server/rate-limit/rate-limiter';
+import type { OutboundBudget } from '@/server/rate-limit/outbound-budget';
 import type { ScanProvider } from '@/server/clients/scan-provider';
 
 const hash = 'a'.repeat(64);
@@ -18,8 +18,8 @@ const result: ScanResult = {
   permalink: 'https://example.com/report',
 };
 
-const unlimited: RateLimiter = {
-  consume: vi.fn().mockResolvedValue({
+const unlimited: OutboundBudget = {
+  reserve: vi.fn().mockResolvedValue({
     allowed: true,
     limit: 100,
     remaining: 99,
@@ -42,8 +42,7 @@ describe('QuotaGuardedScanProvider upstream cooldown', () => {
     const inner = makeProvider(new RateLimitedError(2));
     const provider = new QuotaGuardedScanProvider({
       inner,
-      minuteLimiter: unlimited,
-      dayLimiter: unlimited,
+      budget: unlimited,
       cooldown: new InMemoryCooldownStore(() => now),
     });
 
@@ -67,12 +66,11 @@ describe('QuotaGuardedScanProvider upstream cooldown', () => {
       remaining: 99,
       retryAfterSeconds: 0,
     });
-    const limiter: RateLimiter = { consume };
+    const limiter: OutboundBudget = { reserve: consume };
     const inner = makeProvider(new QuotaExceededError());
     const provider = new QuotaGuardedScanProvider({
       inner,
-      minuteLimiter: limiter,
-      dayLimiter: limiter,
+      budget: limiter,
       cooldown: new InMemoryCooldownStore(() => now),
     });
 

@@ -59,6 +59,8 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deadlineRef = useRef(0);
+  const nextPollRef = useRef(0);
+  const networkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runRef = useRef(0);
   const mountedRef = useRef(false);
   const hiddenRef = useRef(false);
@@ -79,6 +81,20 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
   function newController(): AbortController {
     const controller = new AbortController();
     abortRef.current = controller;
+    if (networkTimerRef.current) clearTimeout(networkTimerRef.current);
+    const wait =
+      stateRef.current.kind === 'scanning'
+        ? Math.max(0, deadlineRef.current - Date.now())
+        : maxWaitSeconds * 1000;
+    networkTimerRef.current = setTimeout(() => {
+      if (abortRef.current !== controller) return;
+      cancelAll();
+      dispatch({
+        type: 'FAIL',
+        errorKind: 'timeout',
+        message: 'The request timed out. Please try again.',
+      });
+    }, wait);
     return controller;
   }
 
@@ -87,6 +103,7 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     abortRef.current?.abort();
     abortRef.current = null;
     clearTimer();
+    if (networkTimerRef.current) clearTimeout(networkTimerRef.current);
     pendingPollRef.current = null;
     fileRef.current = null;
   }
@@ -96,11 +113,25 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
   }
 
   function isActive(): boolean {
-    return ACTIVE_KINDS.includes(stateRef.current.kind);
+    return (
+      ACTIVE_KINDS.includes(stateRef.current.kind) ||
+      (stateRef.current.kind === 'busy' && stateRef.current.retryAfterSeconds > 0)
+    );
   }
 
   function schedulePoll(pending: PendingPoll, delaySeconds: number): void {
     clearTimer();
+    nextPollRef.current = Date.now() + delaySeconds * 1000;
+    if (nextPollRef.current >= deadlineRef.current) {
+      const retryAt = new Date(nextPollRef.current).toLocaleString();
+      cancelAll();
+      dispatch({
+        type: 'FAIL',
+        errorKind: 'timeout',
+        message: `The next check is available after ${retryAt}. Please retry then.`,
+      });
+      return;
+    }
     pendingPollRef.current = pending;
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
@@ -108,7 +139,17 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
         return;
       }
       if (hiddenRef.current) {
-        schedulePoll(pending, delaySeconds);
+        timerRef.current = setTimeout(
+          () => {
+            cancelAll();
+            dispatch({
+              type: 'FAIL',
+              errorKind: 'timeout',
+              message: 'This scan is taking longer than expected.',
+            });
+          },
+          Math.max(0, deadlineRef.current - Date.now()),
+        );
         return;
       }
       void performPoll(pending);
@@ -397,7 +438,10 @@ export function useScan(options: UseScanOptions = {}): UseScanResult {
     const onVisibilityChange = (): void => {
       hiddenRef.current = document.visibilityState === 'hidden';
       if (!hiddenRef.current && stateRef.current.kind === 'scanning' && pendingPollRef.current) {
-        schedulePoll(pendingPollRef.current, 0);
+        schedulePoll(
+          pendingPollRef.current,
+          Math.max(0, (nextPollRef.current - Date.now()) / 1000),
+        );
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);

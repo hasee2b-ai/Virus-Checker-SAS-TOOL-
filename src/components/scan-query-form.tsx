@@ -49,7 +49,7 @@ export function ScanQueryForm({
           spellCheck={false}
           disabled={disabled}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? 'scan-query-error' : undefined}
+          aria-describedby={error ? 'scan-query-sharing scan-query-error' : 'scan-query-sharing'}
           placeholder="https://example.com or a file hash"
           className="min-h-11 w-full min-w-0 rounded-control border border-divider bg-background px-3 py-2 text-body text-text focus:border-accent placeholder:text-muted disabled:text-muted"
         />
@@ -57,6 +57,10 @@ export function ScanQueryForm({
           Check
         </Button>
       </div>
+      <p id="scan-query-sharing" className="mt-3 text-small text-muted">
+        Submitting sends the URL, including its query string, to VirusTotal. Do not submit private
+        links or access tokens.
+      </p>
       {error ? (
         <p id="scan-query-error" role="alert" className="mt-3 text-small text-malicious">
           {error}

@@ -80,6 +80,14 @@ describe('fetch ScanApiClient', () => {
       'busy',
     ],
     ['429 fallback', json({ error: { code: 'rate_limited', message: 'raw' } }, 429), 'busy'],
+    [
+      'daily quota',
+      json(
+        { error: { code: 'provider_quota_exceeded', message: 'raw', retryAfterSeconds: 3600 } },
+        429,
+      ),
+      'quota',
+    ],
     ['502', json({ error: { code: 'provider_error', message: 'raw' } }, 502), 'unavailable'],
     ['503', json({ error: { code: 'service_unavailable', message: 'raw' } }, 503), 'unavailable'],
     ['404', json({ error: { code: 'not_found', message: 'raw' } }, 404), 'unknown'],

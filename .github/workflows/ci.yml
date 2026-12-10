@@ -22,13 +22,20 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
-      - run: npm test
+      - run: npm run test:coverage
       - run: npm run build
         env:
           VT_API_KEY: ''
-          SITE_URL: ''
+          SITE_URL: 'https://clearscan.example'
+          VERCEL_ENV: 'production'
           UPSTASH_REDIS_REST_URL: ''
           UPSTASH_REDIS_REST_TOKEN: ''
           KV_REST_API_URL: ''
           KV_REST_API_TOKEN: ''
+      - run: npx vitest run tests/unit/secrets-guard.test.ts
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+        env:
+          PLAYWRIGHT_PRODUCTION: '1'
+          VT_API_KEY: ''
       - run: npm audit --audit-level=high

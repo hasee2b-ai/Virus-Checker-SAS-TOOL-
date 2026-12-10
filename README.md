@@ -10,7 +10,7 @@ Clearscan is an **unofficial interface to VirusTotal's public v3 API**. It is no
 4. For a file, your browser hashes it in chunks locally; only known hashes skip the upload.
 5. For an unknown file up to 4 MB, you must explicitly confirm before the bytes pass through our server to VirusTotal.
 6. Reports and temporary working records are cached briefly under hashed keys; uploaded bytes are never stored or logged.
-7. Rate limits, caches and the upstream cooldown can be shared through Upstash Redis, with in-memory fallback.
+7. Rate limits, caches and the upstream cooldown can be shared through Upstash Redis, with memory caching fallback. Outbound work fails closed if the shared production budget cannot be verified.
 8. The verdict is our own summary of the report; a clean result is not a guarantee of safety.
 9. No cookies, analytics, third-party scripts or ads are loaded.
 
@@ -32,10 +32,12 @@ Pure domain logic has unit tests; implementations of `CacheStore`, `RateLimiter`
 
 ## Deployment
 
-On Vercel set `VT_API_KEY`, and set `SITE_URL` **before the first build** (static canonical/robots/OG values are build-time). Optional Redis: `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Enter values **without quotes** in the dashboard, put secrets in the **Sensitive** toggle and scope them to the **Production** environment; use Node 22 or 24. Hobby function limits apply; uploads are capped at 4 MB and hashing at 1 GB. The free VirusTotal key has a shared global budget (about 3 requests/minute and 450/day), so scans can be busy.
+On Vercel set `VT_API_KEY`, and set `SITE_URL` **before the first build** (static canonical/robots/OG values are build-time). Required for outbound production scans: Redis via `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Enter values **without quotes** in the dashboard, put secrets in the **Sensitive** toggle and scope them to the **Production** environment; use Node 22 or 24. Hobby function limits apply; uploads are capped at 4 MB and hashing at 1 GB. The free VirusTotal key has a shared global budget (about 3 requests/minute and 450/day), so scans can be busy.
 
 Post-deployment checklist: confirm `SITE_URL`, then **redeploy** because it is baked in at build time; make the function region match the Redis region; run `npm run smoke:live -- <url>`; confirm the log line `storage: redis` in the Vercel logs; check that the Upstash Data Browser shows hashed keys; run Lighthouse on the live URL. If the Redis database is ever removed from production, the privacy page changes automatically at the next build; redeploy after changing environment variables.
 
 ## Security
 
 The VirusTotal key and Redis token are server-only; responses carry security headers and a production CSP; a secrets guard checks working files. To report a vulnerability: **contact not configured yet — placeholder**. License: **not yet specified**.
+
+Owner action: confirm revocation of the previously reported historical credential (redacted). Do not retrieve or test that value or rewrite published history.

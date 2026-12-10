@@ -36,6 +36,7 @@ export const scanCopy = {
     invalid_input: 'Please check what you submitted and try again.',
     busy: 'The service is busy. Please try again shortly.',
     unavailable: 'The scan service is unavailable. Please try again later.',
+    quota: 'The shared daily scan allowance is exhausted. Please try again later.',
     unknown: 'Something went wrong. Please try again.',
     timeout: 'This scan is taking longer than expected.',
     too_large: `That file is too large to check here (limit ${formatBytes(HASH_MAX_BYTES)}).`,

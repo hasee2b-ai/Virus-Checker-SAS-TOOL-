@@ -33,6 +33,7 @@ export const cacheKeys = {
   fileUpload: (sha256: string): string => `file:upload:${sha256}`,
   fileContext: (id: string): string => `analysis:file-context:${id}`,
   urlResult: (url: string): string => `url:result:${url}`,
+  urlPending: (url: string): string => `url:pending:${url}`,
   urlSubmit: (url: string): string => `url:submit:${url}`,
   analysisUrl: (id: string): string => `analysis:url:${id}`,
   analysisPending: (id: string): string => `analysis:pending:${id}`,
@@ -95,9 +96,6 @@ export class ScanService {
 
     const cached = await readValidated(this.cache, cacheKeys.fileReport(hash), isScanResult);
     if (cached) {
-      if (cached.totalEngines === 0) {
-        return { kind: 'not_found' };
-      }
       return { kind: 'found', result: cached };
     }
     const missed = await readValidated(this.cache, cacheKeys.fileNotFound(hash), isTrue);
@@ -185,7 +183,19 @@ export class ScanService {
     }
 
     return this.coalescer(cacheKeys.urlSubmit(url), async (): Promise<SubmitUrlOutcome> => {
+      const existing = await readValidated(this.cache, cacheKeys.urlPending(url), isNonEmptyString);
+      if (existing)
+        return {
+          kind: 'queued',
+          analysisId: existing,
+          pollAfterSeconds: await this.remainingPollSeconds(existing),
+        };
       const analysis = await this.provider.submitUrl(url);
+      await this.cache.set(
+        cacheKeys.urlPending(url),
+        analysis.id,
+        CACHE_TTL_SECONDS.analysisResult,
+      );
       await this.cache.set(
         cacheKeys.analysisUrl(analysis.id),
         url,
