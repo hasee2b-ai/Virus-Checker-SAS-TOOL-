@@ -81,6 +81,8 @@ The design decisions document [backend-mediated uploads](docs/decisions/0001-fil
 
 See [SECURITY.md](SECURITY.md) for private reporting instructions and scope. The key and Redis token stay server-side; the app applies production security headers and a content security policy. A secret guard checks repository files and the built bundle.
 
+CI actions are pinned to full commit SHAs, and workflows use least-privilege permissions. CodeQL and dependency review run on pull requests. Dependabot tracks the action releases and updates their SHA pins and version comments.
+
 ### Credential Rotation Notice
 
 A historical credential was previously reported. <<FILL: confirm that the historical credential was revoked and rotated, and provide the rotation date>>. Its current validity is <<FILL: confirm that the historical credential is no longer valid>>. No active credentials are stored in tracked repository files.
