@@ -8,6 +8,7 @@ import {
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { createCoalescer } from '@/lib/coalesce';
+import { createClientIdentityDeriver } from './client-ip';
 import { sha256Hex } from '@/lib/hash';
 import {
   CACHE_MAX_ENTRIES,
@@ -53,6 +54,7 @@ export interface IpLimiters {
 
 export interface ServerInfrastructure {
   readonly trustProxy: boolean;
+  readonly clientIdentity: (ip: string) => string;
   readonly cache: CacheStore;
   readonly cooldown: CooldownStore;
   readonly outboundMinuteLimiter: RateLimiter;
@@ -110,6 +112,7 @@ export function createServerInfrastructure(
       console.info(line);
     });
   const redis = resolveRedisEnv(env);
+  const clientIdentity = createClientIdentityDeriver(redis?.token);
   const tier = redisEnvironment(env.VERCEL_ENV);
 
   let budget: OutboundBudget =
@@ -271,6 +274,7 @@ export function createServerInfrastructure(
 
   return Object.freeze({
     trustProxy,
+    clientIdentity,
     cache,
     cooldown,
     outboundMinuteLimiter,

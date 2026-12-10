@@ -1,12 +1,13 @@
 import 'server-only';
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { hmacIpIdentity } from '../client-ip';
 import type { RateLimitDecision, RateLimiter } from '@/server/rate-limit/rate-limiter';
 import { budgetKey, redisKey, type RedisEnvironment } from './keys';
 import type { RedisClient } from './redis-client';
 
 /** Raw IPs never reach Redis; the HMAC key is the server-side Redis token. */
 export function hashedIp(ip: string, token: string): string {
-  return createHmac('sha256', token).update(ip).digest('hex').slice(0, 32);
+  return hmacIpIdentity(ip, token).slice(0, 32);
 }
 
 export interface UpstashRateLimiterOptions {

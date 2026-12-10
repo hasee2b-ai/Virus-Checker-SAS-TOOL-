@@ -1,5 +1,4 @@
-import { getClientIp } from '@/server/client-ip';
-import { createHash } from 'node:crypto';
+import { createClientIdentityDeriver, getClientIp } from '@/server/client-ip';
 import type { IpLimiters } from '@/server/container';
 import {
   AuthenticationError,
@@ -16,6 +15,7 @@ import {
 import { logApiFailure } from '@/server/logging';
 
 type Limiter = IpLimiters['submit'];
+const defaultClientIdentity = createClientIdentityDeriver();
 
 export function noStoreJson(
   body: unknown,
@@ -96,10 +96,10 @@ export async function limitRequest(
   limiter: Limiter,
   request: Request,
   trustProxy: boolean,
+  clientIdentity: (ip: string) => string = defaultClientIdentity,
 ): Promise<Response | null> {
   const ip = getClientIp(request.headers, trustProxy);
-  const identity =
-    ip === null ? 'ip:anonymous' : `ip:${createHash('sha256').update(ip).digest('hex')}`;
+  const identity = ip === null ? 'ip:anonymous' : clientIdentity(ip);
   const decision = await limiter.consume(identity);
   if (decision.allowed) {
     return null;

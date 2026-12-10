@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { getClientIp } from '@/server/client-ip';
+import { createHash } from 'node:crypto';
+import { createClientIdentityDeriver, getClientIp } from '@/server/client-ip';
 import { limitRequest } from '@/app/api/_shared/respond';
 import type { RateLimiter } from '@/server/rate-limit/rate-limiter';
 import { hashedIp } from '@/server/redis/upstash-rate-limiter';
@@ -63,6 +64,18 @@ describe('rate-limit identity', () => {
     });
   const decision = { allowed: false, limit: 3, remaining: 0, retryAfterSeconds: 60 };
 
+  it('uses one process key for repeat identities and distinguishes addresses', () => {
+    const first = createClientIdentityDeriver();
+    const second = createClientIdentityDeriver();
+    const ip = '203.0.113.7';
+    const identity = first(ip);
+    expect(identity).toBe(first(ip));
+    expect(identity).toBe(second(ip));
+    expect(identity).not.toBe(first('198.51.100.4'));
+    expect(identity).not.toBe(`ip:${createHash('sha256').update(ip).digest('hex')}`);
+    expect(identity).not.toContain(ip);
+  });
+
   it('uses one deterministic anonymous bucket for untrusted or malformed headers', async () => {
     const consume = vi.fn().mockResolvedValue(decision);
     const limiter: RateLimiter = { consume };
@@ -79,12 +92,25 @@ describe('rate-limit identity', () => {
   it('hashes the normalized IP before local and Redis limiter keys', async () => {
     const consume = vi.fn().mockResolvedValue(decision);
     const limiter: RateLimiter = { consume };
-    const response = await limitRequest(limiter, request(' 203.0.113.7 '), true);
+    const secret = 'test-only-identity-key';
+    const clientIdentity = createClientIdentityDeriver(secret);
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const infoLog = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const response = await limitRequest(limiter, request(' 203.0.113.7 '), true, clientIdentity);
     const key = consume.mock.calls[0]?.[0] as string;
     expect(key).toMatch(/^ip:[a-f0-9]{64}$/);
     expect(key).not.toContain('203.0.113.7');
+    expect(key).not.toContain(secret);
     const redis = redisKey('ip-submit', hashedIp(key, 'test-token'), 'local');
     expect(redis).not.toContain('203.0.113.7');
-    expect(JSON.stringify(await response?.json())).not.toContain('203.0.113.7');
+    expect(redis).not.toContain(secret);
+    const body = JSON.stringify(await response?.json());
+    expect(body).not.toContain('203.0.113.7');
+    expect(body).not.toContain(secret);
+    const emitted = JSON.stringify([...errorLog.mock.calls, ...infoLog.mock.calls]);
+    expect(emitted).not.toContain('203.0.113.7');
+    expect(emitted).not.toContain(secret);
+    errorLog.mockRestore();
+    infoLog.mockRestore();
   });
 });

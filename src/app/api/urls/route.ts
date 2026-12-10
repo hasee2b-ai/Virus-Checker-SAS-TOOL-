@@ -13,6 +13,7 @@ export async function POST(request: Request): Promise<Response> {
       infrastructure.ipLimiters.submit,
       request,
       infrastructure.trustProxy,
+      infrastructure.clientIdentity,
     );
     if (limited) {
       return limited;

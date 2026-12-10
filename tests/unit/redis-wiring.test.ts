@@ -115,10 +115,14 @@ describe('two roots sharing Redis', () => {
   it('shares per-IP limits between instances', async () => {
     const time = { ms: 0 };
     const { a, b } = pair(time);
+    const identity = a.clientIdentity('203.0.113.7');
+    expect(identity).toBe(b.clientIdentity('203.0.113.7'));
     for (let index = 0; index < 3; index += 1) {
-      expect((await a.ipLimiters.submit.consume('203.0.113.7')).allowed).toBe(true);
+      expect((await a.ipLimiters.submit.consume(identity)).allowed).toBe(true);
     }
-    expect((await b.ipLimiters.submit.consume('203.0.113.7')).allowed).toBe(false);
+    expect((await b.ipLimiters.submit.consume(b.clientIdentity('203.0.113.7'))).allowed).toBe(
+      false,
+    );
   });
 
   it('keeps lookup and upload counters separate while sharing each operation', async () => {

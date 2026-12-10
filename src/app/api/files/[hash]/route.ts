@@ -26,6 +26,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       infrastructure.ipLimiters.lookup,
       request,
       infrastructure.trustProxy,
+      infrastructure.clientIdentity,
     );
     if (limited) {
       return limited;

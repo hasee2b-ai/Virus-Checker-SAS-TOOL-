@@ -1,8 +1,20 @@
 import { isIP } from 'node:net';
+import { createHmac, randomBytes } from 'node:crypto';
 
 const MAX_HEADER_LENGTH = 512;
 const MAX_HOPS = 8;
 const MAX_IP_LENGTH = 45;
+const processIdentityKey = randomBytes(32);
+
+export function hmacIpIdentity(ip: string, key: string | Buffer): string {
+  return createHmac('sha256', key).update(ip).digest('hex');
+}
+
+/** Shared Redis needs a stable key; memory-only identities use a process-local key. */
+export function createClientIdentityDeriver(sharedKey?: string): (ip: string) => string {
+  const key = sharedKey ?? processIdentityKey;
+  return (ip) => `ip:${hmacIpIdentity(ip, key)}`;
+}
 
 function normalizeIp(value: string): string | null {
   const ip = value.trim();

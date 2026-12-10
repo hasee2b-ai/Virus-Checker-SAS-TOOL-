@@ -16,6 +16,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       infrastructure.ipLimiters.poll,
       request,
       infrastructure.trustProxy,
+      infrastructure.clientIdentity,
     );
     if (limited) {
       return limited;

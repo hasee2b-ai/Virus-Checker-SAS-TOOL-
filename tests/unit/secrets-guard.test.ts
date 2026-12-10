@@ -15,6 +15,7 @@ const alwaysSkipped = new Set([
   'playwright-report',
 ]);
 const generatedNames = new Set(['package-lock.json', 'tsconfig.tsbuildinfo']);
+const nextBuildRoot = path.join(repo, '.next');
 
 function walk(directory: string, skipNext = true): string[] {
   if (!fs.existsSync(directory)) {
@@ -25,6 +26,11 @@ function walk(directory: string, skipNext = true): string[] {
       return [];
     }
     if (skipNext && entry.name === '.next') {
+      return [];
+    }
+    // These are development caches, not deployable bundles. Keep scanning the
+    // production server and static output under .next.
+    if (directory === nextBuildRoot && (entry.name === 'cache' || entry.name === 'dev')) {
       return [];
     }
     const full = path.join(directory, entry.name);
@@ -124,11 +130,12 @@ describe('secrets guard', () => {
       `Secret guard scanned runtime values for: ${values.map((item) => item.name).join(', ')}`,
     );
 
+    const needles = values.map((item) => Buffer.from(item.value));
     const offenders = walk(repo, false)
       .filter((file) => file !== local)
       .filter((file) => {
         const bytes = fs.readFileSync(file);
-        return values.some((item) => bytes.includes(Buffer.from(item.value)));
+        return needles.some((needle) => bytes.includes(needle));
       });
 
     expect(violationMessage('runtime values', offenders)).toBe(
