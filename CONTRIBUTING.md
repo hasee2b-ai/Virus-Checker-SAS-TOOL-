@@ -27,3 +27,7 @@ Playwright runs against a production build by default and mocks API responses. R
 ## Commits and pull requests
 
 Recent commits use short imperative summaries such as `Enforce shared VirusTotal quota and improve scan reliability`, alongside earlier phase-prefixed summaries such as `Phase 7C: deployment readiness`. Follow that descriptive pattern without treating either form as a mandatory convention. Include the checks you ran and any known limitations in the pull request.
+
+New GitHub Actions must use a full commit SHA with a version comment on the same line and declare only the permissions they need.
+
+The repository normalizes text files to LF; contributors on Windows should not disable this setting.
